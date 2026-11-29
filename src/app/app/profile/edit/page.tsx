@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ScreenError } from "@/components/prototype/settings";
+import { Button } from "@/components/ui/button";
 import { PhotoImage } from "@/components/ui/photo-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app/app-shell";
@@ -10,6 +11,7 @@ import { MemberDetail } from "@/components/prototype/member-detail";
 import { CameraCapture } from "@/components/camera-capture";
 import { SelectMenu as FreebornSelect, ComboField } from "@/components/onboarding/fields";
 import { languageOptions, religionOptions, occupationOptions, educationOptions } from "@/lib/onboarding-data";
+import { enumFor, labelsFor } from "@/lib/vault-schema";
 import { getAccessToken } from "@/lib/supabase/browser";
 import { prettyText } from "@/lib/pretty-text";
 
@@ -32,6 +34,15 @@ type MeProfile = {
   educationLevel: string;
   heightCmProfile: number | null;
   vaccinationStatus: string;
+  diet: string;
+  cannabis: string;
+  fitnessLevel: string;
+  schoolPreference: string;
+  practiceLevel: string;
+  politicalLean: string;
+  livingSetting: string;
+  relocationOpenness: string;
+  pets: string[];
   values: string[];
   interests: string[];
   lifestyle: string[];
@@ -59,7 +70,14 @@ const LANGUAGES = languageOptions;
 const RELIGIONS = religionOptions;
 const MARITAL = ["Never married", "Divorced", "Widowed", "Separated", "It's complicated"];
 const KIDS = ["No kids", "Have kids", "Kids grown", "Prefer not to say"];
-const WANTS_KIDS = ["Want kids", "Not sure", "Don't want kids", "Already have enough"];
+/* Family-plans and alcohol answers are canonical registry values now (ruling
+   H4 + design B); labels come from the registry — the single mapping source. */
+const WANTS_KIDS = [...(enumFor("wants_kids") ?? [])];
+const WANTS_KIDS_LABELS = labelsFor("wants_kids") ?? {};
+const ALCOHOL = [...(enumFor("alcohol") ?? [])];
+const ALCOHOL_LABELS = labelsFor("alcohol") ?? {};
+/* FREQUENCY retired for drinking (canonical alcohol enum now); smoking is not
+   migrated in this task and keeps the display-string options it always had. */
 const FREQUENCY = ["Never", "Rarely", "Socially", "Regularly"];
 const EDUCATION_LEVELS = educationOptions;
 const VAX = ["prefer_not_to_say", "unvaccinated", "vaccinated"];
@@ -68,6 +86,25 @@ const VAX_LABELS: Record<string, string> = {
   unvaccinated: "Unvaccinated",
   vaccinated: "Vaccinated",
 };
+
+const PETS = [...(enumFor("pets") ?? [])];
+const PETS_LABELS = labelsFor("pets") ?? {};
+const DIET = [...(enumFor("diet") ?? [])];
+const DIET_LABELS = labelsFor("diet") ?? {};
+const CANNABIS = [...(enumFor("cannabis") ?? [])];
+const CANNABIS_LABELS = labelsFor("cannabis") ?? {};
+const FITNESS = [...(enumFor("fitness") ?? [])];
+const FITNESS_LABELS = labelsFor("fitness") ?? {};
+const SCHOOLING = [...(enumFor("schooling") ?? [])];
+const SCHOOLING_LABELS = labelsFor("schooling") ?? {};
+const PRACTICE = [...(enumFor("practice") ?? [])];
+const PRACTICE_LABELS = labelsFor("practice") ?? {};
+const POLITICS = [...(enumFor("politics") ?? [])];
+const POLITICS_LABELS = labelsFor("politics") ?? {};
+const LIVING_SETTING = [...(enumFor("living_setting") ?? [])];
+const LIVING_SETTING_LABELS = labelsFor("living_setting") ?? {};
+const RELOCATION = [...(enumFor("relocation") ?? [])];
+const RELOCATION_LABELS = labelsFor("relocation") ?? {};
 
 function joinedLabel(iso: string | null | undefined) {
   if (!iso) return "";
@@ -1157,8 +1194,8 @@ function ProfileInner() {
                 { label: "Religion", value: profile.religion, field: "religion" },
                 { label: "Marital status", value: profile.maritalStatus, field: "maritalStatus" },
                 { label: "Kids", value: profile.hasKids, field: "hasKids" },
-                { label: "Wants kids", value: profile.wantsKids, field: "wantsKids" },
-                { label: "Drinking", value: profile.drinking, field: "drinking" },
+                { label: "Family plans", value: profile.wantsKids ? WANTS_KIDS_LABELS[profile.wantsKids] ?? profile.wantsKids : "", field: "wantsKids" },
+                { label: "Alcohol", value: profile.drinking ? ALCOHOL_LABELS[profile.drinking] ?? profile.drinking : "", field: "drinking" },
                 { label: "Smoking", value: profile.smoking, field: "smoking" },
                 { label: "Height", value: profile.heightCmProfile ? `${profile.heightCmProfile} cm` : "", field: "heightCmProfile" },
                 { label: "Vaccination · self-reported", value: VAX_LABELS[profile.vaccinationStatus], field: "vaccinationStatus" },
@@ -1331,11 +1368,44 @@ function ProfileInner() {
               <SelectField id="edit-maritalStatus" label="Marital status" value={draft.maritalStatus ?? ""} options={MARITAL} onChange={(v) => set({ maritalStatus: v })} />
               <SelectField id="edit-educationLevel" label="Education level" value={draft.educationLevel ?? ""} options={EDUCATION_LEVELS} onChange={(v) => set({ educationLevel: v })} />
               <SelectField id="edit-hasKids" label="Have kids?" value={draft.hasKids ?? ""} options={KIDS} onChange={(v) => set({ hasKids: v })} />
-              <SelectField id="edit-wantsKids" label="Want kids?" value={draft.wantsKids ?? ""} options={WANTS_KIDS} onChange={(v) => set({ wantsKids: v })} />
-              <SelectField id="edit-drinking" label="Drinking" value={draft.drinking ?? ""} options={FREQUENCY} onChange={(v) => set({ drinking: v })} />
+              <SelectField id="edit-wantsKids" label="Family plans" value={draft.wantsKids ?? ""} options={WANTS_KIDS} labels={WANTS_KIDS_LABELS} onChange={(v) => set({ wantsKids: v })} />
+              <SelectField id="edit-drinking" label="Alcohol" value={draft.drinking ?? ""} options={ALCOHOL} labels={ALCOHOL_LABELS} onChange={(v) => set({ drinking: v })} />
               <SelectField id="edit-smoking" label="Smoking" value={draft.smoking ?? ""} options={FREQUENCY} onChange={(v) => set({ smoking: v })} />
               <p className="text-sm text-mist">Vaccination declarations are optional and self-reported, not medically verified. Saving this field confirms your COVID-19 vaccine declaration; it does not earn a health badge.</p>
               <SelectField id="edit-vaccinationStatus" label="COVID-19 vaccination · self-reported" value={draft.vaccinationStatus ?? ""} options={VAX} labels={VAX_LABELS} onChange={(v) => set({ vaccinationStatus: v })} />
+            </div>
+          </div>
+
+          <div id="editor-values" className="fb-card-lg" data-edit-section="values">
+            <p className="mb-1 text-[13px] font-bold uppercase tracking-wider text-[var(--color-sand)]">The four categories</p>
+            <p className="fb-meta mb-4">Plain answers other members can filter by. Unanswered questions never filter anyone out — only your marked must-matches do, and only on your side.</p>
+            <p className="mt-2 mb-3 text-[11px] font-black uppercase tracking-[0.22em] text-[var(--color-gold-500)]">Health &amp; Body</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField id="edit-diet" label="Diet" value={draft.diet ?? ""} options={DIET} labels={DIET_LABELS} onChange={(v) => set({ diet: v })} />
+              <SelectField id="edit-cannabis" label="Cannabis" value={draft.cannabis ?? ""} options={CANNABIS} labels={CANNABIS_LABELS} onChange={(v) => set({ cannabis: v })} />
+              <SelectField id="edit-fitnessLevel" label="Fitness" value={draft.fitnessLevel ?? ""} options={FITNESS} labels={FITNESS_LABELS} onChange={(v) => set({ fitnessLevel: v })} />
+            </div>
+            <p className="mt-5 mb-3 text-[11px] font-black uppercase tracking-[0.22em] text-[var(--color-gold-500)]">Family</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField id="edit-schoolPreference" label="School preference" value={draft.schoolPreference ?? ""} options={SCHOOLING} labels={SCHOOLING_LABELS} onChange={(v) => set({ schoolPreference: v })} />
+            </div>
+            <p className="mt-5 mb-3 text-[11px] font-black uppercase tracking-[0.22em] text-[var(--color-gold-500)]">Faith &amp; Values</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField id="edit-practiceLevel" label="Practice" value={draft.practiceLevel ?? ""} options={PRACTICE} labels={PRACTICE_LABELS} onChange={(v) => set({ practiceLevel: v })} />
+              <SelectField id="edit-politicalLean" label="Politics" value={draft.politicalLean ?? ""} options={POLITICS} labels={POLITICS_LABELS} onChange={(v) => set({ politicalLean: v })} />
+            </div>
+            <p className="mt-5 mb-3 text-[11px] font-black uppercase tracking-[0.22em] text-[var(--color-gold-500)]">Lifestyle</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField id="edit-livingSetting" label="Living setting" value={draft.livingSetting ?? ""} options={LIVING_SETTING} labels={LIVING_SETTING_LABELS} onChange={(v) => set({ livingSetting: v })} />
+              <SelectField id="edit-relocationOpenness" label="Relocating" value={draft.relocationOpenness ?? ""} options={RELOCATION} labels={RELOCATION_LABELS} onChange={(v) => set({ relocationOpenness: v })} />
+              <SelectField
+                id="edit-pets"
+                label="Pets"
+                value={draft.pets?.[0] ?? ""}
+                options={PETS}
+                labels={PETS_LABELS}
+                onChange={(v) => set({ pets: v ? [v] : [] })}
+              />
             </div>
           </div>
 
@@ -1349,12 +1419,10 @@ function ProfileInner() {
           </div>
 
           <ScreenError message={saveError}/><div className="editor-save-dock flex items-center gap-3">
-            <button type="button" onClick={() => void save()} disabled={saving} className="fb-btn fb-btn-primary flex-1 !min-h-[52px] !text-[15px] disabled:opacity-60">
-              {saved ? "Saved ✓" : saving ? "Saving…" : "Save changes"}
-            </button>
-            <button type="button" onClick={() => router.push("/app/profile")} className="fb-btn fb-btn-ghost !min-h-[52px] !text-[14px]">
-              Cancel
-            </button>
+            <Button variant="brand" block loading={saving} loadingLabel="Saving…" onClick={() => void save()} className="flex-1">
+              {saved ? "Saved ✓" : "Save changes"}
+            </Button>
+            <Button variant="ghost" onClick={() => router.push("/app/profile")}>Cancel</Button>
           </div>
           {saved ? <p role="status" className="new-inline-note">Profile saved</p> : null}
         </div>

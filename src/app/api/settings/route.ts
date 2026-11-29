@@ -1,6 +1,7 @@
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 import { dbErrorMessage, normalizeDisplayName } from "@/lib/field-rules";
+import { isPublicFilterKey, valuesInEnum, PUBLIC_FILTER_KEYS } from "@/lib/vault-schema";
 
 export async function GET(request: Request) {
   const supabase = await createSupabaseClientForApi(request);
@@ -63,6 +64,10 @@ export async function GET(request: Request) {
       verifiedOnly: prefs.verified_only ?? false,
       photosRequired: prefs.photos_required ?? true,
       vaccinationPreference: prefs.vaccination_preference ?? "any",
+      /* Four-Category Filter selections (registry keys → match-any value lists)
+         and non-negotiable flags. Read verbatim; validation happens on write. */
+      filterValues: (prefs.filter_values ?? {}) as Record<string, string[]>,
+      nonNegotiables: prefs.non_negotiables ?? [],
     },
     notifications: {
       matchAlerts: notif.match_alerts ?? true,
@@ -169,6 +174,73 @@ export async function POST(request: Request) {
         discovery.vaccinationPreference === "unvaccinated"
       ) {
         patch.vaccination_preference = discovery.vaccinationPreference;
+      }
+      /* Four-Category Filter selections — registry-validated (Addition 1: the
+         registry is the only mapping source). The patch may carry either or
+         both fields; selections merge over the stored row so a partial update
+         never erases other keys, and the non-negotiable invariant is checked on
+         the MERGED state, so a flag can never outlive its selection:
+         non_negotiables ⊆ keys(filter_values) with non-empty enum answers. */
+      if (discovery.filterValues !== undefined || discovery.nonNegotiables !== undefined) {
+        const { data: currentPrefs, error: currentErr } = await supabase
+          .from("discovery_preferences")
+          .select("filter_values, non_negotiables")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (currentErr) throw currentErr;
+        const currentValues = (currentPrefs?.filter_values ?? {}) as Record<string, unknown>;
+        if (typeof currentValues !== "object" || currentValues === null || Array.isArray(currentValues)) {
+          return Response.json({ error: "Stored filter selections are malformed." }, { status: 500 });
+        }
+        const merged: Record<string, string[]> = {};
+        for (const [key, value] of Object.entries(currentValues)) {
+          if (isPublicFilterKey(key) && Array.isArray(value) && value.every((v) => typeof v === "string")) {
+            merged[key] = value;
+          }
+        }
+        if (discovery.filterValues !== undefined) {
+          const incoming = discovery.filterValues as Record<string, unknown>;
+          if (typeof incoming !== "object" || incoming === null || Array.isArray(incoming)) {
+            return Response.json({ error: "filterValues must be an object of preference key to answers." }, { status: 400 });
+          }
+          if (Object.keys(incoming).length > PUBLIC_FILTER_KEYS.length) {
+            return Response.json({ error: "Unknown preference key." }, { status: 400 });
+          }
+          for (const [key, value] of Object.entries(incoming)) {
+            if (!isPublicFilterKey(key)) {
+              return Response.json({ error: "Unknown preference key." }, { status: 400 });
+            }
+            if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
+              return Response.json({ error: "Preference answers must be a list of choices." }, { status: 400 });
+            }
+            const unique = [...new Set((value as string[]).map((v) => v.trim()).filter(Boolean))];
+            if (!valuesInEnum(key, unique)) {
+              return Response.json({ error: "Choose a supported answer for this preference." }, { status: 400 });
+            }
+            if (unique.length === 0) delete merged[key];
+            else merged[key] = unique;
+          }
+        }
+        let nextFlags: string[];
+        if (discovery.nonNegotiables !== undefined) {
+          const raw = discovery.nonNegotiables;
+          if (!Array.isArray(raw) || raw.length > PUBLIC_FILTER_KEYS.length || raw.some((x: unknown) => typeof x !== "string")) {
+            return Response.json({ error: "Non-negotiables must be a list of preference keys." }, { status: 400 });
+          }
+          nextFlags = [...new Set(raw as string[])];
+          if (nextFlags.some((key) => !isPublicFilterKey(key))) {
+            return Response.json({ error: "Unknown preference key." }, { status: 400 });
+          }
+        } else {
+          nextFlags = (currentPrefs?.non_negotiables ?? []) as string[];
+        }
+        for (const key of nextFlags) {
+          if (!merged[key]?.length) {
+            return Response.json({ error: "Set your answer before marking a preference non-negotiable." }, { status: 400 });
+          }
+        }
+        patch.filter_values = merged;
+        patch.non_negotiables = nextFlags;
       }
       const { error } = await supabase
         .from("discovery_preferences")

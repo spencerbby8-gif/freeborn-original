@@ -12,11 +12,11 @@
     "supabase/migrations/20261102090100_fb15_retention_scheduling.sql"
   ],
   "expected": {
-    "steps": 59,
+    "steps": 60,
     "publicTables": 57,
-    "publicColumns": 530,
-    "publicIndexes": 151,
-    "publicChecks": 100
+    "publicColumns": 541,
+    "publicIndexes": 153,
+    "publicChecks": 113
   },
   "steps": [
     {
@@ -372,6 +372,12 @@
       "name": "mutual_filter_vault",
       "path": "supabase/migrations/20261126000000_mutual_filter_vault.sql",
       "sha256": "9426f4d08077143dd4d6859de1a74fff80620447c92d8a64c6036483aa24867a"
+    },
+    {
+      "version": "20261128000000",
+      "name": "four_category_filters",
+      "path": "supabase/migrations/20261128000000_four_category_filters.sql",
+      "sha256": "2c896327fbfb653c2c576babc412e94f80995e859d73ff43a9b949fc70300884"
     }
   ]
 }

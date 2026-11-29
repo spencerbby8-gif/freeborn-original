@@ -1,5 +1,5 @@
 import { withMemberApiErrors } from "@/lib/member-api-errors";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { blockedUsers, discoveryPreferences, eventInterests, matches, profilePhotos, userPrivateLocations, userPrivateSettings, userProfiles, userSwipes } from "@/db/schema";
 import { resolvePhotoUrl } from "@/lib/photo-url";
@@ -7,6 +7,51 @@ import { suppressedUserIds } from "@/lib/identity-resolve";
 import { getMember } from "@/lib/app-auth";
 import { ageFromBirthDate } from "@/lib/age";
 import { coordinateOrigin } from "@/lib/coordinate-origin";
+import { PREFERENCE_REGISTRY } from "@/lib/vault-schema";
+
+/* Registry-driven candidate answers (Addition 1: no column mapping lives here).
+   drizzle's own table metadata provides DB column name -> row property; the
+   registry provides key -> DB column. A key backed by an array column (pets)
+   answers with its array; a text column answers with one value; unset = []. */
+const profileFieldByDbColumn: Record<string, string> = Object.fromEntries(
+  Object.entries(getTableColumns(userProfiles)).map(([prop, col]) => [col.name, prop])
+);
+
+function candidateAnswers(row: (typeof userProfiles.$inferSelect), key: string): string[] {
+  const def = PREFERENCE_REGISTRY[key];
+  if (!def || !def.column) return [];
+  const field = profileFieldByDbColumn[def.column];
+  if (!field) return [];
+  const raw = (row as Record<string, unknown>)[field];
+  if (Array.isArray(raw)) return raw.map((v) => String(v));
+  return typeof raw === "string" && raw.trim() ? [raw.trim()] : [];
+}
+
+/* Stored selections and flags are sanitized at read time too: only public
+   registry keys with enum-valid non-empty answers survive, and a non-negotiable
+   flag whose key has no stored selection is dropped rather than allowed to
+   silently widen or narrow the deck (the write path refuses such state; this is
+   the belt-and-braces half of that invariant). */
+function sanitizeFilterValues(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const def = PREFERENCE_REGISTRY[key];
+    if (!def || def.sensitivity !== "public" || !Array.isArray(value)) continue;
+    const unique = [...new Set(value.filter((v): v is string => typeof v === "string" && def.values.includes(v)))];
+    if (unique.length) out[key] = unique;
+  }
+  return out;
+}
+
+function sanitizeNonNegotiables(raw: unknown, selections: Record<string, string[]>): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw)].filter(
+    (k): k is string =>
+      typeof k === "string" && Boolean(PREFERENCE_REGISTRY[k]) &&
+      PREFERENCE_REGISTRY[k].sensitivity === "public" && Boolean(selections[k]?.length)
+  );
+}
 
 export const dynamic = "force-dynamic";
 
@@ -129,6 +174,8 @@ async function readDiscovery(request: Request) {
   let basePhotosRequired = true;
   let baseVax = "any";
   let baseDistance = NaN;
+  let storedFilterValues: unknown;
+  let storedNonNegotiables: unknown;
   if (viewerId) {
     const [prefs] = await db
       .select()
@@ -144,8 +191,17 @@ async function readDiscovery(request: Request) {
       basePhotosRequired = prefs.photosRequired;
       baseVax = prefs.vaccinationPreference ?? "any";
       baseDistance = prefs.distanceKm;
+      storedFilterValues = prefs.filterValues;
+      storedNonNegotiables = prefs.nonNegotiables;
     }
   }
+
+  /* Four-Category Filter selections (soft scoring) and non-negotiable flags
+     (hard filters), stored on the same discovery_preferences row as the base
+     preferences above. Empty for every member who has not set preferences —
+     which must leave the deck byte-identical to the pre-feature ranking. */
+  const viewerFilterValues = sanitizeFilterValues(storedFilterValues);
+  const viewerNonNegotiables = sanitizeNonNegotiables(storedNonNegotiables, viewerFilterValues);
 
   const url = new URL(request.url);
   const vaxParam = url.searchParams.get("vax"); // any | vaccinated | unvaccinated
@@ -466,12 +522,64 @@ async function readDiscovery(request: Request) {
     lifestyle: tallyMany((r) => Array.from(new Set([...(r.lifestylePreferences??[]),...(r.values??[])]))),
     interests: tallyMany((r) => r.interests),
     intents: tallyMany((r) => r.relationshipGoals),
+    /* Four-Category Filter facets — how many of the room answered each key
+       (registry-driven candidate answers; array columns tally per value). Same
+       room, same before-the-viewer's-filters rule as every facet above. */
+    diet: tally((r) => candidateAnswers(r, "diet")[0] ?? null),
+    alcohol: tally((r) => candidateAnswers(r, "alcohol")[0] ?? null),
+    cannabis: tally((r) => candidateAnswers(r, "cannabis")[0] ?? null),
+    fitness: tally((r) => candidateAnswers(r, "fitness")[0] ?? null),
+    schooling: tally((r) => candidateAnswers(r, "schooling")[0] ?? null),
+    practice: tally((r) => candidateAnswers(r, "practice")[0] ?? null),
+    politics: tally((r) => candidateAnswers(r, "politics")[0] ?? null),
+    living_setting: tally((r) => candidateAnswers(r, "living_setting")[0] ?? null),
+    pets: tallyMany((r) => candidateAnswers(r, "pets")),
+    relocation: tally((r) => candidateAnswers(r, "relocation")[0] ?? null),
   };
 
   if (facetsOnly) return Response.json({ profiles: [], facets });
 
+  /* Honest scarcity accounting over the room (rulings H3 + C). Room-level on
+     purpose, mirroring facets: these numbers must not move with the viewer's
+     other session filters (age, distance, ...), or they stop meaning anything.
+       nnSatisfying — candidates answering INSIDE every non-negotiable set.
+       matchedCount — of those, how many also match at least one soft-only key.
+     Zero preferences set => both counts are irrelevant and every flag below is
+     suppressed: the deck must stay byte-identical to the pre-feature order. */
+  const softOnlyKeys = Object.keys(viewerFilterValues).filter((k) => !viewerNonNegotiables.includes(k));
+  const hasPreferences = viewerNonNegotiables.length > 0 || Object.keys(viewerFilterValues).length > 0;
+  let nnSatisfying = 0;
+  let matchedCount = 0;
+  if (hasPreferences) {
+    for (const { row } of visible) {
+      const hardOk = viewerNonNegotiables.every((key) => {
+        const answers = candidateAnswers(row, key);
+        return answers.length > 0 && answers.some((a) => (viewerFilterValues[key] ?? []).includes(a));
+      });
+      if (!hardOk) continue;
+      nnSatisfying++;
+      if (softOnlyKeys.some((key) => candidateAnswers(row, key).some((a) => viewerFilterValues[key].includes(a)))) {
+        matchedCount++;
+      }
+    }
+  }
+
+  /* Ruling H3: zero candidates satisfy all non-negotiables => dedicated empty
+     state. The deck stays empty and no filter is ever relaxed; the notice copy
+     is fixed (approved) and the UI attaches its invite/share CTA to the flag. */
+  if (viewerNonNegotiables.length > 0 && nnSatisfying === 0) {
+    return Response.json({
+      profiles: [],
+      facets,
+      hardEmpty: true,
+      hardEmptyNotice:
+        "Nobody nearby matches all your non-negotiables yet. New members join every day — invite someone who does.",
+    });
+  }
+
   /* PASS TWO: the viewer's own filters, applied to the room. */
   const out = [];
+  const matchedByCandidate = new Map<string, number>();
   for (const { row, hideDistance, hideActiveStatus } of visible) {
     const age = ageFromBirthDate(row.birthDate);
     const isNew = nowMs - row.createdAt.getTime() < NEW_MEMBER_MS;
@@ -502,6 +610,24 @@ async function readDiscovery(request: Request) {
     if (drinking.length && !drinking.includes(row.drinking ?? "")) continue;
     if (smoking.length && !smoking.includes(row.smoking ?? "")) continue;
     if (languages.length && !languages.includes(row.language ?? "")) continue;
+
+    /* Four-Category Filter hard rules: a non-negotiable key requires the
+       candidate to have ANSWERED and to be INSIDE the viewer's selections for
+       that key. Unanswered = excluded. A non-negotiable is never silently
+       ignored — the write path refuses flags without selections, the read-side
+       sanitizer drops orphaned flags, and the contract tests pin the behavior. */
+    const hardOk = viewerNonNegotiables.every((key) => {
+      const answers = candidateAnswers(row, key);
+      return answers.length > 0 && answers.some((a) => (viewerFilterValues[key] ?? []).includes(a));
+    });
+    if (!hardOk) continue;
+    matchedByCandidate.set(
+      row.id,
+      softOnlyKeys.reduce(
+        (acc, key) => acc + (candidateAnswers(row, key).some((a) => viewerFilterValues[key].includes(a)) ? 1 : 0),
+        0
+      )
+    );
 
     const loc = locByUser.get(row.id);
     let distanceKm: number | null = null;
@@ -563,7 +689,28 @@ async function readDiscovery(request: Request) {
     });
   }
 
-  return Response.json({ profiles: out, facets });
+  /* Ruling C: honest widening. Fewer than 5 members of the room satisfy the
+     non-negotiables (but at least one does) => the deck re-ranks matched-first
+     (stable sort — equal match counts keep the existing score order, so a
+     member with no preferences sees byte-identical ordering) and the response
+     says so in the approved fixed copy. Nothing is excluded that the
+     non-negotiables admit, and nothing they exclude can ever appear. */
+  const widening = viewerNonNegotiables.length > 0 && nnSatisfying > 0 && nnSatisfying < 5;
+  if (widening) {
+    out.sort((a, b) => (matchedByCandidate.get(b.id) ?? 0) - (matchedByCandidate.get(a.id) ?? 0));
+  }
+  return Response.json({
+    profiles: out,
+    facets,
+    ...(widening
+      ? {
+          widened: true,
+          matchedCount,
+          widenedNotice:
+            "Few people match all your non-negotiables, so we're showing you more people. Your non-negotiables still always apply — members who match more of your preferences appear first.",
+        }
+      : {}),
+  });
 }
 
 export const GET = withMemberApiErrors(readDiscovery, "discovery-read");

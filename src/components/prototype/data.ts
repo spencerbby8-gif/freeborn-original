@@ -39,7 +39,7 @@ export function useMemberResource<T>(url: string) {
 export type Settings = {
   account: {email: string};
   profile: { displayName: string; city: string; bio: string; discoverable: boolean; interests: string[]; relationshipGoals: string[] };
-  discovery: {ageMin:number;ageMax:number;distanceKm:number;showGenders:string[];relationshipIntents:string[];verifiedOnly:boolean;photosRequired:boolean};
+  discovery: {ageMin:number;ageMax:number;distanceKm:number;showGenders:string[];relationshipIntents:string[];verifiedOnly:boolean;photosRequired:boolean;filterValues:Record<string,string[]>;nonNegotiables:string[]};
   privacy: {discoveryPaused:boolean;incognito:boolean;hideDistance:boolean;hideActiveStatus:boolean;readReceipts:boolean};
   notifications: {matchAlerts:boolean;messageAlerts:boolean;likeAlerts:boolean;profileActivity:boolean};
 };
