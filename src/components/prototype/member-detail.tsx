@@ -10,6 +10,7 @@ import { PhotoViewer } from "./media";
 import { PhotoImage } from "@/components/ui/photo-image";
 import { VerifyBadge } from "@/components/verify-badge";
 import type { EndConversationKind } from "@/components/app/unmatch-dialog";
+import { labelsFor } from "@/lib/vault-schema";
 import { UNMATCH_REASONS } from "@/lib/match-lifecycle";
 import { useModalFocus } from "./modal-focus";
 import { formatDistance, useDistanceUnits } from "@/lib/device-prefs";
@@ -42,9 +43,14 @@ export function MemberDetail({profileId,onClose,ownPreview=false,asOthers=false}
  function hello(){router.push(draftChatHref(profileId));}
  async function safety(){setBusy(true);setError(null);try{if(action==='report'){await memberRequest('/api/reports',{profileId,reason,details:reportDetails.trim()});setReportDetails('');setReason('');setNotice('Your report was submitted. Thank you for telling us.');setAction(null);}else if(action==='block'){await memberRequest('/api/blocks',{profileId});showToast({tone:'success',title:'Member blocked',body:'Manage blocked members in Settings → Privacy & Safety.'});window.dispatchEvent(new CustomEvent('freeborn:member-blocked',{detail:{profileId}}));window.dispatchEvent(new Event('freeborn:feed-refresh'));onClose();}}catch(e){setError(e instanceof Error?e.message:'Could not complete this action.');}finally{setBusy(false);}}
  async function endConversation(why:UnmatchReason|null){if(!end||!match)return;setBusy(true);setError(null);try{if(end==='unmatch'){await memberRequest('/api/chat/unmatch',{with:profileId,...(why?{reason:why}:{}),destructive:true});onClose();}else{await memberRequest(`/api/chat/messages?match=${encodeURIComponent(match.id)}`,{destructive:true},undefined,'DELETE');setNotice('Every message in this conversation was deleted.');}setEnd(null);setMenu(false);}catch(e){setError(e instanceof Error?e.message:'Could not complete this action.');}finally{setBusy(false);}}
+ /* H4 canonicalized values are displayed through the registry labels — the
+    single mapping source; prettyText stays as the fallback for rows that have
+    not been migrated yet. */
+ const WANTS_KIDS_LABELS=labelsFor("wants_kids")??{};
+ const ALCOHOL_LABELS=labelsFor("alcohol")??{};
  const tiles=p?([
   {label:'Lifestyle',value:p.lifestyle?.map(prettyText).join(', '),icon:'profile'},
-  {label:'Drinks',value:prettyText(p.drinking),icon:'coffee'},
+  {label:'Drinks',value:p.drinking?(ALCOHOL_LABELS[p.drinking]??prettyText(p.drinking)):null,icon:'coffee'},
   {label:'Height',value:p.heightCm?`${p.heightCm} cm`:null,icon:'profile'},
   {label:'Languages',value:p.language,icon:'globe'},
   {label:'Occupation',value:p.occupation,icon:'card'},
@@ -52,7 +58,7 @@ export function MemberDetail({profileId,onClose,ownPreview=false,asOthers=false}
   {label:'Faith & beliefs',value:p.religion,icon:'star'},
   {label:'Relationship status',value:p.maritalStatus,icon:'heart'},
   {label:'Children',value:p.hasKids,icon:'profile'},
-  {label:'Family plans',value:p.wantsKids,icon:'heart'},
+  {label:'Family plans',value:p.wantsKids?(WANTS_KIDS_LABELS[p.wantsKids]??prettyText(p.wantsKids)):null,icon:'heart'},
   {label:'Smoking',value:p.smoking,icon:'info'},
   {label:'Gender',value:p.gender,icon:'profile'},
   {label:'Location',value:[p.city,p.region].filter(Boolean).join(', '),icon:'discover'},

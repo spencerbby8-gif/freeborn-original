@@ -25,6 +25,13 @@ export type HomeFilters = {
   /** "default" defers to the saved Require photos preference, so turning it off
       here is a choice about this search and not a change to the account. */
   photos: "default" | "yes" | "no";
+  /** Four-Category Filter selections ("what I want", match-any per registry
+      key) and which keys are non-negotiable. STANDING preferences: persisted
+      by the authenticated settings API and enforced server-side from the
+      stored row — deliberately NOT sent as query params (they are not session
+      state, and query params never receive them). */
+  filterValues: Record<string, string[]>;
+  nonNegotiables: string[];
 };
 
 export const DEFAULT_FILTERS: HomeFilters = {
@@ -50,6 +57,8 @@ export const DEFAULT_FILTERS: HomeFilters = {
   newOnly: false,
   mixersOnly: false,
   photos: "default",
+  filterValues: {},
+  nonNegotiables: [],
 };
 
 export type FacetCount = { stated: number; values: Record<string, number> };
@@ -77,6 +86,18 @@ export type RoomFacets = {
   lifestyle: FacetCount;
   interests: FacetCount;
   intents: FacetCount;
+  /* Four-Category Filter facets — registry keys (wantsKids and religion keep
+     their long-standing facet names). */
+  diet: FacetCount;
+  alcohol: FacetCount;
+  cannabis: FacetCount;
+  fitness: FacetCount;
+  schooling: FacetCount;
+  practice: FacetCount;
+  politics: FacetCount;
+  living_setting: FacetCount;
+  pets: FacetCount;
+  relocation: FacetCount;
 };
 
 export const FILTERS_KEY = "freeborn.filters";
@@ -128,7 +149,9 @@ export function hasActiveFilters(f: HomeFilters): boolean {
     f.wantsKids.length > 0 ||
     f.newOnly ||
     f.mixersOnly ||
-    f.photos !== "default"
+    f.photos !== "default" ||
+    Object.keys(f.filterValues).length > 0 ||
+    f.nonNegotiables.length > 0
   );
 }
 
@@ -161,6 +184,8 @@ export function buildProfileParams(
   if (f.newOnly) params.set("new", "1");
   if (f.mixersOnly) params.set("mixers", "1");
   if (f.photos !== "default") params.set("photos", f.photos === "yes" ? "1" : "0");
+  // filterValues/nonNegotiables are standing preferences: the feed reads them
+  // from the authenticated discovery_preferences row, never from params.
   // Only send a distance cap when it's a real cap (< 500). 500 = Anywhere.
   if (f.distance < 500 && origin) {
     params.set("distance", String(f.distance));

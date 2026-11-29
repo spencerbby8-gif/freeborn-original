@@ -16,6 +16,8 @@ import { scoreScamMessage, SCAM_RULE_COUNT, SCAM_ESCALATE_AT, SCAM_WARN_AT, SCAM
 import { meetsDifficultyHex, runHumanChallenge, solveChallenge } from "@/lib/human-challenge-client";
 import { POSES, poseIdFor, poseTag, POSE_TTL_SECONDS, type PoseState } from "@/lib/pose-pool";
 import { assignPose, consumePose, type PoseStore } from "@/lib/pose-store";
+import { PREFERENCE_REGISTRY, PUBLIC_FILTER_KEYS, enumFor, labelsFor, valuesInEnum, isPublicFilterKey, categoryFor } from "@/lib/vault-schema";
+import { religionOptions } from "@/lib/onboarding-data";
 import {
   evaluateIntegrity,
   memberVisibleIntegrity,
@@ -3115,6 +3117,98 @@ console.log("\n[29] private chat broadcast and bounded fallback");
     listener.includes("setInterval(() => void check(), 1500)"));
   ok("[36] the 45 s auto-miss stays as the last fallback, not the first response",
     listener.includes("const RING_AUTO_MISS_MS = 45_000;"));
+}
+
+/* [37] FOUR-CATEGORY REGISTRY LAW (2026-11-27, Addition 1).
+   vault-schema's PREFERENCE_REGISTRY is the ONLY mapping source: key -> column,
+   key -> apiField, key -> closed enum, value -> label. Every consumer (feed,
+   settings, profile editor, filters UI) must be able to be rewritten against it
+   without a second table anywhere. These assertions freeze the registry itself. */
+{
+  const defs = Object.values(PREFERENCE_REGISTRY);
+  ok("[37] the registry has exactly 13 keys: 12 public + the vaccination_stance vault key",
+    defs.length === 13 && PUBLIC_FILTER_KEYS.length === 12 &&
+    PREFERENCE_REGISTRY.vaccination_stance?.sensitivity === "vault");
+
+  const everyPublic = defs.every((d) => d.sensitivity !== "public" ||
+    (typeof d.column === "string" && d.column.length > 0 &&
+     typeof d.apiField === "string" && d.apiField.length > 0 &&
+     Array.isArray(d.values) && d.values.length >= 4 &&
+     d.values.every((v) => typeof d.labels[v] === "string" && d.labels[v].length > 0) &&
+     ["health", "family", "faith", "lifestyle"].includes(d.category)));
+  ok("[37] every public key binds a column, an apiField, a closed enum and a full label map",
+    everyPublic);
+
+  ok("[37] the vault key binds no column and no apiField (vault values never ride public writes)",
+    PREFERENCE_REGISTRY.vaccination_stance.column === null &&
+    PREFERENCE_REGISTRY.vaccination_stance.apiField === null);
+
+  ok("[37] isPublicFilterKey admits exactly the 12 public keys and nothing else",
+    PUBLIC_FILTER_KEYS.every((k) => isPublicFilterKey(k)) &&
+    !isPublicFilterKey("vaccination_stance") && !isPublicFilterKey("shoe_size") &&
+    !isPublicFilterKey(" diet") && !isPublicFilterKey("diet "));
+
+  ok("[37] wants_kids is the canonical 5-value enum of ruling H4",
+    JSON.stringify(enumFor("wants_kids")) ===
+      JSON.stringify(["want_kids", "dont_want_kids", "open_to_kids", "not_sure", "prefer_not_to_say"]));
+
+  ok("[37] enumFor/labelsFor/categoryFor agree with their defs on spot checks",
+    enumFor("alcohol")?.length === 6 && labelsFor("alcohol")?.prefer_not_to_say === "Prefer not to say" &&
+    categoryFor("pets") === "lifestyle" && categoryFor("politics") === "faith" &&
+    categoryFor("fitness") === "health" && categoryFor("schooling") === "family" &&
+    valuesInEnum("diet", ["vegan"]) && !valuesInEnum("diet", ["carnivore"] as never) &&
+    valuesInEnum("pets", [] as never) /* clearing a multi key is legal */);
+
+  ok("[37] religion is not a private enum: it stays bound to the onboarding religionOptions (29 values)",
+    enumFor("religion") === religionOptions && religionOptions.length === 29);
+
+  ok("[37] four legacy UI keys resolve through the registry to their canonical keys",
+    isPublicFilterKey("wants_kids") && isPublicFilterKey("alcohol") &&
+    PREFERENCE_REGISTRY.alcohol.column === "drinking" &&
+    PREFERENCE_REGISTRY.wants_kids.apiField === "wantsKids");
+}
+
+/* [38] FOUR-CATEGORY UI PINS (design §G case 10). The new surfaces must keep
+   their honesty mechanics: pressed-state stated by the control, must-match is
+   a switch, the widened notice and hard-empty state render their approved
+   copy, and the editor card is registry-driven — not hardcoded maps. */
+{
+  const panel = src("src/components/prototype/filters.tsx");
+  ok("[38] every four-category option states its pressed state via Chip aria-pressed",
+    panel.includes("import { Chip } from \"@/components/ui/chip\"") &&
+    /aria-pressed=\{selected\.includes\(v\)\}/.test(panel));
+  ok("[38] must-match is a switch with a checked state, disabled until an answer exists",
+    /role="switch" aria-checked=\{isNN\}/.test(panel) &&
+    panel.includes("disabled={busy||selected.length===0}"));
+  ok("[38] the four migrated legacy pills are gone from the filter panel (no dual UI)",
+    !panel.includes("{key:'religions'") && !panel.includes("{key:'kids'") &&
+    !panel.includes("{key:'wantsKids'") && !panel.includes("{key:'drinking'") &&
+    panel.includes("More of what matters"));
+  ok("[38] apply() sends the standing selections to the settings API, not query params",
+    panel.includes("filterValues:f.filterValues??{},nonNegotiables:f.nonNegotiables??[]") &&
+    src("src/components/app/filters.ts").includes("never from params") &&
+    !src("src/components/app/filters.ts").includes('params.set("filterValues'));
+
+  const deck = src("src/components/prototype/screens.tsx");
+  ok("[38] the widening notice renders as a status pill with the approved copy source",
+    deck.includes("resource.data?.widenedNotice") && deck.includes('role="status"'));
+  ok("[38] hard-empty shows the dedicated state with invite CTA, never the generic deck-empty",
+    deck.includes("resource.data?.hardEmpty") &&
+    deck.includes("Nobody nearby matches all your non-negotiables yet.") &&
+    deck.includes("Invite someone") && deck.includes("Adjust preferences"));
+
+  const editor = src("src/app/app/profile/edit/page.tsx");
+  ok("[38] the editor values card exists and its options come from the registry",
+    editor.includes('id="editor-values"') &&
+    editor.includes('enumFor("wants_kids")') && editor.includes('labelsFor("alcohol")'));
+  ok("[38] the editor save dock uses the design-system brand button with loading state",
+    editor.includes('variant="brand"') && editor.includes("loading={saving}") &&
+    editor.includes("loadingLabel=\"Saving…\""));
+
+  ok("[38] the filter panel treats the settings discovery payload as partial — omitted filterValues/nonNegotiables seed empty, never undefined",
+    panel.includes("filterValues:d.filterValues??{}") && panel.includes("nonNegotiables:d.nonNegotiables??[]") &&
+    panel.includes("f.filterValues?.[key]??[]") && panel.includes("f.nonNegotiables?.includes(key)??false") &&
+    !panel.includes("filterValues:d.filterValues,nonNegotiables:d.nonNegotiables"));
 }
 
 /* Cross-check: the summary's denominator must equal the ok()/FAIL() lines actually emitted.

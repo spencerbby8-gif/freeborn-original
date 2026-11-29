@@ -61,3 +61,154 @@ export function validateVaultEntries(input: unknown): VaultEntriesResult {
   }
   return { ok: true, entries };
 }
+
+/* ===========================================================================
+   PREFERENCE REGISTRY — SINGLE SOURCE OF TRUTH (Addition 1, design 2026-11-27).
+   The ONLY place where a preference key's sensitivity, category, column
+   binding, enum and labels live. Feed route, settings route, profile route and
+   UI all import from here; no mapping may be hardcoded anywhere else.
+   The Vault owns exactly the sensitivity:"vault" keys (VAULT_KEYS above); all
+   public keys are plaintext columns on user_profiles and may filter freely.
+   Graduating a public key to the vault later is a registry flag flip plus a
+   deliberate data migration — no schema rewrite (design §F).
+   =========================================================================== */
+
+export type PreferenceCategory = "health" | "family" | "faith" | "lifestyle";
+export type Sensitivity = "public" | "vault";
+
+export type PreferenceKeyDef = {
+  key: string;
+  sensitivity: Sensitivity;
+  category: PreferenceCategory;
+  /** user_profiles column backing a public key (null for vault keys). */
+  column: string | null;
+  /** camelCase JSON field name on /api/profile/me (null for vault keys). */
+  apiField: string | null;
+  /** Display name of the key itself (UI group/legend text). */
+  label: string;
+  /** Closed enum. No free text ever enters a preference value. */
+  values: readonly string[];
+  /** Display labels; identity when the stored values are already display strings. */
+  labels: Record<string, string>;
+  /** true when the column stores a text[] (array stance), false for single text. */
+  multi: boolean;
+};
+
+import { religionOptions } from "@/lib/onboarding-data";
+
+const IDENTITY_LABELS = (values: readonly string[]): Record<string, string> =>
+  Object.fromEntries(values.map((v) => [v, v]));
+
+export const PREFERENCE_REGISTRY: Record<string, PreferenceKeyDef> = {
+  diet: {
+    label: "Diet",
+    key: "diet", sensitivity: "public", category: "health", column: "diet", apiField: "diet", multi: false,
+    values: ["omnivore","pescatarian","vegetarian","vegan","halal","kosher","other","prefer_not_to_say"],
+    labels: { omnivore:"Omnivore", pescatarian:"Pescatarian", vegetarian:"Vegetarian", vegan:"Vegan", halal:"Halal", kosher:"Kosher", other:"Other", prefer_not_to_say:"Prefer not to say" },
+  },
+  alcohol: {
+    label: "Alcohol",
+    key: "alcohol", sensitivity: "public", category: "health", column: "drinking", apiField: "drinking", multi: false,
+    values: ["never","rarely","socially","regularly","sober","prefer_not_to_say"],
+    labels: { never:"Never", rarely:"Rarely", socially:"Socially", regularly:"Regularly", sober:"Sober", prefer_not_to_say:"Prefer not to say" },
+  },
+  cannabis: {
+    label: "Cannabis",
+    key: "cannabis", sensitivity: "public", category: "health", column: "cannabis", apiField: "cannabis", multi: false,
+    values: ["never","socially","regularly","prefer_not_to_say"],
+    labels: { never:"Never", socially:"Socially", regularly:"Regularly", prefer_not_to_say:"Prefer not to say" },
+  },
+  fitness: {
+    label: "Fitness",
+    key: "fitness", sensitivity: "public", category: "health", column: "fitness_level", apiField: "fitnessLevel", multi: false,
+    values: ["rarely","moderate","dedicated","athlete","prefer_not_to_say"],
+    labels: { rarely:"Rarely", moderate:"Moderate", dedicated:"Dedicated", athlete:"Athlete", prefer_not_to_say:"Prefer not to say" },
+  },
+  wants_kids: {
+    label: "Family plans",
+    key: "wants_kids", sensitivity: "public", category: "family", column: "wants_kids", apiField: "wantsKids", multi: false,
+    values: ["want_kids","dont_want_kids","open_to_kids","not_sure","prefer_not_to_say"],
+    labels: { want_kids:"Want kids", dont_want_kids:"Don't want kids", open_to_kids:"Open to kids", not_sure:"Not sure", prefer_not_to_say:"Prefer not to say" },
+  },
+  schooling: {
+    label: "School preference",
+    key: "schooling", sensitivity: "public", category: "family", column: "school_preference", apiField: "schoolPreference", multi: false,
+    values: ["homeschool","public_school","private_school","undecided","prefer_not_to_say"],
+    labels: { homeschool:"Homeschool", public_school:"Public school", private_school:"Private school", undecided:"Undecided", prefer_not_to_say:"Prefer not to say" },
+  },
+  religion: {
+    label: "Religion",
+    key: "religion", sensitivity: "public", category: "faith", column: "religion", apiField: "religion", multi: false,
+    values: religionOptions,
+    labels: IDENTITY_LABELS(religionOptions),
+  },
+  practice: {
+    label: "Practice",
+    key: "practice", sensitivity: "public", category: "faith", column: "practice_level", apiField: "practiceLevel", multi: false,
+    values: ["daily","weekly","holidays","rarely","secular","prefer_not_to_say"],
+    labels: { daily:"Daily", weekly:"Weekly", holidays:"Holidays", rarely:"Rarely", secular:"Secular", prefer_not_to_say:"Prefer not to say" },
+  },
+  politics: {
+    label: "Politics",
+    key: "politics", sensitivity: "public", category: "faith", column: "political_lean", apiField: "politicalLean", multi: false,
+    values: ["progressive","liberal","moderate","conservative","libertarian","apolitical","prefer_not_to_say"],
+    labels: { progressive:"Progressive", liberal:"Liberal", moderate:"Moderate", conservative:"Conservative", libertarian:"Libertarian", apolitical:"Apolitical", prefer_not_to_say:"Prefer not to say" },
+  },
+  living_setting: {
+    label: "Living setting",
+    key: "living_setting", sensitivity: "public", category: "lifestyle", column: "living_setting", apiField: "livingSetting", multi: false,
+    values: ["urban","suburban","rural","homestead"],
+    labels: { urban:"Urban", suburban:"Suburban", rural:"Rural", homestead:"Homestead" },
+  },
+  pets: {
+    label: "Pets",
+    key: "pets", sensitivity: "public", category: "lifestyle", column: "pets", apiField: "pets", multi: true,
+    values: ["dog_owner","cat_owner","both","other_pets","no_pets","allergic","prefer_not_to_say"],
+    labels: { dog_owner:"Has a dog", cat_owner:"Has a cat", both:"Has dogs and cats", other_pets:"Other pets", no_pets:"No pets", allergic:"Allergic", prefer_not_to_say:"Prefer not to say" },
+  },
+  relocation: {
+    label: "Relocating",
+    key: "relocation", sensitivity: "public", category: "lifestyle", column: "relocation_openness", apiField: "relocationOpenness", multi: false,
+    values: ["open","considering","not_open","prefer_not_to_say"],
+    labels: { open:"Open to relocating", considering:"Considering it", not_open:"Not open", prefer_not_to_say:"Prefer not to say" },
+  },
+  /* The Vault key, registered alongside the public keys so the boundary is one
+     inspectable table. Vault storage/matching never uses `column`. */
+  vaccination_stance: {
+    label: "Vaccination",
+    key: "vaccination_stance", sensitivity: "vault", category: "health", column: null, apiField: null, multi: false,
+    values: VAULT_VALUES.vaccination_stance,
+    labels: VAULT_VALUE_LABELS,
+  },
+};
+
+/** Keys a member may filter the feed on (the four-category system). */
+export const PUBLIC_FILTER_KEYS = Object.values(PREFERENCE_REGISTRY)
+  .filter((d) => d.sensitivity === "public")
+  .map((d) => d.key);
+
+export type PublicFilterKey = (typeof PUBLIC_FILTER_KEYS)[number];
+
+export function isPublicFilterKey(raw: unknown): raw is string {
+  return typeof raw === "string" && PUBLIC_FILTER_KEYS.includes(raw);
+}
+
+/** The closed enum for a registry key, or undefined for unknown keys. */
+export function enumFor(key: string): readonly string[] | undefined {
+  return PREFERENCE_REGISTRY[key]?.values;
+}
+
+/** True when every value is a member of the key's closed enum. */
+export function valuesInEnum(key: string, values: unknown): boolean {
+  const def = PREFERENCE_REGISTRY[key];
+  if (!def || !Array.isArray(values)) return false;
+  return values.every((v) => typeof v === "string" && def.values.includes(v));
+}
+
+export function categoryFor(key: string): PreferenceCategory | undefined {
+  return PREFERENCE_REGISTRY[key]?.category;
+}
+
+export function labelsFor(key: string): Record<string, string> | undefined {
+  return PREFERENCE_REGISTRY[key]?.labels;
+}

@@ -6,6 +6,7 @@ import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { ageFromBirthDate } from "@/lib/age";
 import { normalizeDisplayName, normalizeHeightCm } from "@/lib/field-rules";
+import { PREFERENCE_REGISTRY, enumFor, valuesInEnum } from "@/lib/vault-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,16 @@ export async function GET(request: Request) {
     educationLevel: row.education_level ?? "",
     heightCmProfile: row.height_cm_profile ?? null,
     vaccinationStatus: row.vaccination_status ?? "prefer_not_to_say",
+    /* Four-Category Filter values (registry-derived; Addition 1). Empty string
+       for single keys and [] for multi keys mean "not answered". */
+    ...Object.fromEntries(
+      REGISTRY_FIELDS.map(({ def }) => [
+        def.apiField,
+        def.multi
+          ? (Array.isArray(row[def.column as string]) ? row[def.column as string] : [])
+          : (row[def.column as string] ?? ""),
+      ])
+    ) as Record<string, string | string[]>,
     values: row.values ?? [],
     interests: row.interests ?? [],
     lifestyle: row.lifestyle_preferences ?? [],
@@ -192,6 +203,22 @@ const COLUMN: Record<string, string> = {
   vaccinationStatus: "vaccination_status",
 };
 
+/* Four-Category Filter fields derive ENTIRELY from the registry (Addition 1:
+   the registry is the only place a key's column, enum and API field name
+   live). apiField → column, with closed-enum validation on write. Existing
+   registry-bound columns (drinking/wants_kids/religion) keep their legacy
+   COLUMN entries above for the non-enum legacy behavior; the registry branch
+   below takes precedence for those keys. */
+type RegistryField = {
+  def: (typeof PREFERENCE_REGISTRY)[string];
+  apiField: string;
+  column: string;
+};
+const REGISTRY_FIELDS: RegistryField[] = Object.values(PREFERENCE_REGISTRY)
+  .filter((d): d is typeof d & { apiField: string; column: string } =>
+    d.sensitivity === "public" && typeof d.apiField === "string" && typeof d.column === "string")
+  .map((d) => ({ def: d, apiField: d.apiField, column: d.column }));
+
 export async function POST(request: Request) {
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
@@ -209,7 +236,41 @@ export async function POST(request: Request) {
   }
 
   const patch: Record<string, unknown> = {};
+
+  /* Four-Category Filter values — registry-derived writes with closed-enum
+     validation. Registry keys take precedence over the legacy COLUMN entries
+     (which keep their old loose behavior for hasKids/maritalStatus/smoking,
+     fields this task does not migrate). Empty string clears a single key. */
+  for (const { def, apiField, column } of REGISTRY_FIELDS) {
+    const value = (body as Record<string, unknown>)[apiField];
+    if (value === undefined) continue;
+    if (def.multi) {
+      if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
+        return Response.json({ error: "Choose a supported answer for this preference." }, { status: 400 });
+      }
+      const unique = [...new Set((value as string[]).map((v) => v.trim()).filter(Boolean))];
+      if (!valuesInEnum(def.key, unique)) {
+        return Response.json({ error: "Choose a supported answer for this preference." }, { status: 400 });
+      }
+      patch[column] = unique;
+    } else {
+      if (typeof value !== "string") {
+        return Response.json({ error: "Choose a supported answer for this preference." }, { status: 400 });
+      }
+      const trimmed = value.trim();
+      if (!trimmed) {
+        patch[column] = null;
+        continue;
+      }
+      if (!(enumFor(def.key) as readonly string[]).includes(trimmed)) {
+        return Response.json({ error: "Choose a supported answer for this preference." }, { status: 400 });
+      }
+      patch[column] = trimmed;
+    }
+  }
+
   for (const key of Object.keys(COLUMN)) {
+    if (REGISTRY_FIELDS.some((f) => f.apiField === key)) continue; // registry branch handled it
     const value = (body as Record<string, unknown>)[key];
     if (value === undefined) continue;
     if (key === "displayName") {

@@ -158,6 +158,17 @@ export const userProfiles = pgTable(
     wantsKids: text("wants_kids"),
     drinking: text("drinking"),
     smoking: text("smoking"),
+    /* Four-Category Filter System value columns (20261128000000 migration is
+       canonical; closed-enum CHECKs live there. NULL = not answered). */
+    diet: text("diet"),
+    cannabis: text("cannabis"),
+    fitnessLevel: text("fitness_level"),
+    schoolPreference: text("school_preference"),
+    practiceLevel: text("practice_level"),
+    politicalLean: text("political_lean"),
+    livingSetting: text("living_setting"),
+    relocationOpenness: text("relocation_openness"),
+    pets: text("pets").array().notNull().default([]),
     educationLevel: text("education_level"),
     heightCmProfile: integer("height_cm_profile"),
     identityConsistencyStatus: text("identity_consistency_status").notNull().default("ready"),
@@ -301,6 +312,11 @@ export const discoveryPreferences = pgTable(
     verifiedOnly: boolean("verified_only").notNull().default(false),
     photosRequired: boolean("photos_required").notNull().default(true),
     vaccinationPreference: text("vaccination_preference").notNull().default("any"),
+    /* Four-Category Filter System filter selections (20261128000000 migration
+       is canonical): what I want (match-any sets per registry key) and which
+       keys are non-negotiable hard filters. */
+    filterValues: jsonb("filter_values").notNull().default({}),
+    nonNegotiables: text("non_negotiables").array().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(utcNow),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(utcNow),
   },
