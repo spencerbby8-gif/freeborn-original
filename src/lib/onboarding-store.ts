@@ -70,9 +70,18 @@ export async function ensureProfileRow(
   const supabase = supabaseOverride ?? (await createSupabaseServerClient());
   const existing = await loadProfileRow(userId, supabase);
   if (existing) return existing;
-  const { error } = await supabase.from("user_profiles").insert({ id: userId, email });
+  /* Idempotent, race-safe initialization (fixes the duplicate-key 500 found by
+     the two-account walkthrough rig): two concurrent first probes for the same
+     new member both reach this line — IGNORE DUPES lets exactly one insert win
+     and both callers then read the same row. The old check-then-insert threw
+     `user_profiles_pkey` on the loser. */
+  const { error } = await supabase
+    .from("user_profiles")
+    .upsert({ id: userId, email }, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw new Error(`Could not initialize onboarding profile: ${error.message}`);
-  return loadProfileRow(userId, supabase);
+  const row = await loadProfileRow(userId, supabase);
+  if (!row) throw new Error("Could not initialize onboarding profile: row vanished after upsert.");
+  return row;
 }
 
 /* --- load ---------------------------------------------------------------- */

@@ -108,6 +108,9 @@ jobs:
       - name: Onboarding non-negotiables gate contracts (blocking)
         run: npm run test:onboarding-gate
 
+      - name: Date-outcome loop contracts (blocking)
+        run: npm run test:date-outcome
+
       - name: Mutual-Filter Vault visibility contracts (blocking)
         run: npm run test:vault-visibility
 

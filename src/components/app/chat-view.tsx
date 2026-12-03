@@ -464,6 +464,51 @@ export function Thread({
   useModalFocus(Boolean(sheetFor));
   const [quoteArmedId, setQuoteArmedId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<{ name: string; text: string } | null>(null);
+  /* Task A.5 — private date-outcome loop ("We met"). Blueprint law: the report
+     is member-initiated, the outcome question appears only after a report,
+     answers are private to the reporter and never shown to the other member. */
+  const [outcome, setOutcome] = useState<{
+    wantAgain: boolean | null;
+    reportedAt: string;
+    canEditUntil: string;
+  } | null>(null);
+  const [outcomeStage, setOutcomeStage] = useState<"idle" | "confirm">("idle");
+  const [outcomeBusy, setOutcomeBusy] = useState(false);
+  const loadOutcome = useCallback(async () => {
+    const res = await fetch(`/api/matches/outcome?match=${match.id}`, {
+      headers: authHeaders(token),
+      cache: "no-store",
+    }).catch(() => null);
+    if (!res || !res.ok) return; // a private nicety must never add error noise
+    const json = await readJsonSafe<{ outcome: { wantAgain: boolean | null; reportedAt: string; canEditUntil: string } | null }>(res);
+    setOutcome(json?.outcome ?? null);
+  }, [match.id, token]);
+  useEffect(() => {
+    void loadOutcome();
+  }, [loadOutcome]);
+  const reportOutcome = useCallback(
+    async (wantAgain: boolean | null) => {
+      setOutcomeBusy(true);
+      try {
+        const res = await fetch("/api/matches/outcome", {
+          method: "POST",
+          headers: { ...authHeaders(token), "content-type": "application/json" },
+          body: JSON.stringify({ match: match.id, wantAgain }),
+        }).catch(() => null);
+        if (!res || !res.ok) {
+          setToast(typeof res?.status === "number" && res.status === 409 ? "This report can no longer be changed." : "Could not save that. Try again.");
+          return;
+        }
+        const json = await readJsonSafe<{ outcome: { wantAgain: boolean | null; reportedAt: string; canEditUntil: string } }>(res);
+        if (json?.outcome) setOutcome(json.outcome);
+        setOutcomeStage("idle");
+        setToast("Noted privately — only you can see this.");
+      } finally {
+        setOutcomeBusy(false);
+      }
+    },
+    [match.id, token]
+  );
   const [toast, setToast] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1313,6 +1358,66 @@ export function Thread({
       />
 
       {staged.length>0&&<section className="reference-attachment-draft" aria-label="Attachment preview"><header><span className="coral-label">Ready to share · {staged.length}</span><button type="button" onClick={()=>setStaged([])} disabled={uploading}>Clear</button></header><div className="reference-attachment-strip">{staged.map((item,i)=><figure key={item.id}>{item.kind==='file'?<div className="reference-document-preview"><PrototypeIcon name="file"/><span>{item.name}</span></div>:item.kind==='image'?<img src={item.dataUrl} alt={`Staged photo ${i+1}`}/>:<video src={item.dataUrl} muted playsInline/>}<button type="button" aria-label="Remove attachment" disabled={uploading} onClick={()=>setStaged(list=>list.filter(v=>v.id!==item.id))}><PrototypeIcon name="close"/></button></figure>)}</div><p>Add a caption below, then send when you’re ready.</p></section>}
+
+      {/* Task A.5 — private date-outcome loop. Quiet, member-initiated, and
+          invisible to the other member: the invitation never claims or infers
+          that a date happened; it only offers the member the words. */}
+      {threadAccess?.canSend ? (
+        <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5" aria-label="Date outcome" role="status">
+          <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
+          {outcome === null && outcomeStage === "idle" ? (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Met in person?</p>
+                <p className="truncate text-[12.5px] text-[var(--color-mist)]">You can tell Freeborn. It stays private — and it is never shown to them.</p>
+              </div>
+              <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcomeStage("confirm")}>
+                Share privately
+              </Button>
+            </>
+          ) : outcome === null && outcomeStage === "confirm" ? (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Only you can see this.</p>
+                <p className="truncate text-[12.5px] text-[var(--color-mist)]">Did the two of you meet in person?</p>
+              </div>
+              <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(null)}>
+                Yes, we met
+              </Button>
+              <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcomeStage("idle")}>
+                Not yet
+              </Button>
+            </>
+          ) : outcome !== null && outcome.wantAgain === null ? (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Date noted privately.</p>
+                <p className="truncate text-[12.5px] text-[var(--color-mist)]">Would you like to be introduced to similar people?</p>
+              </div>
+              <Button variant="secondary" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(true)}>
+                Yes
+              </Button>
+              <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(false)}>
+                No thanks
+              </Button>
+            </>
+          ) : outcome !== null ? (
+            <>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Date noted privately.</p>
+                <p className="truncate text-[12.5px] text-[var(--color-mist)]">
+                  {outcome.wantAgain === true ? "You asked for similar introductions." : "You declined similar introductions."}
+                </p>
+              </div>
+              {new Date(outcome.canEditUntil).getTime() > Date.now() ? (
+                <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcome({ ...outcome, wantAgain: null })}>
+                  Change
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Reply / quote preview */}
       {replyTo ? (

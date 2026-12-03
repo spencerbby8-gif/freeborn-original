@@ -1466,3 +1466,28 @@ export const vaultMatchKeys = pgTable(
     check("vault_match_keys_digest_check", sql`char_length(${t.valueDigest}) = 64`),
   ]
 );
+
+/* ==========================================================================
+   Task A.5 — Private Date-Outcome Loop ("We met")
+   Mirrors supabase/migrations/20261205000000_date_outcomes.sql. One row per
+   (match, reporter); private to the reporter (see the migration's RLS block);
+   the 24h edit window is API law, the unique key is DB law.
+   ========================================================================== */
+export const dateOutcomes = pgTable(
+  "date_outcomes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    matchId: uuid("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+    reporterId: uuid("reporter_id").notNull().references(() => userProfiles.id, { onDelete: "cascade" }),
+    met: boolean("met").notNull().default(true),
+    wantAgain: boolean("want_again"),
+    reportedAt: timestamp("reported_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("date_outcomes_match_reporter_key").on(t.matchId, t.reporterId),
+    index("date_outcomes_reporter_time_idx").on(t.reporterId, t.reportedAt),
+    check("date_outcomes_met_check", sql`${t.met}`),
+    check("date_outcomes_reporter_window_check", sql`${t.reportedAt} <= ${t.updatedAt}`),
+  ]
+);

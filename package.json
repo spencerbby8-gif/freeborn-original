@@ -56,7 +56,8 @@
     "test:settings-audit": "node scripts/settings-audit/integration.mjs",
     "test:settings-ui": "node scripts/settings-audit/browser.mjs",
     "test:notification-migration": "node scripts/settings-audit/migration.mjs",
-    "test:settings-prepare": "node scripts/settings-audit/prepare.mjs"
+    "test:settings-prepare": "node scripts/settings-audit/prepare.mjs",
+    "test:date-outcome": "node scripts/prototype/date-outcome-contracts.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.0",
