@@ -39,7 +39,11 @@ export function DiscoverScreen(){
   const lat=location.fix?.lat,lng=location.fix?.lng;
   const query=useMemo(()=>{const params=sessionFilters?buildProfileParams(sessionFilters,lat!=null&&lng!=null?{lat,lng}:null):new URLSearchParams();if(lat!=null&&lng!=null){params.set("lat",String(lat));params.set("lng",String(lng));}return `?${params.toString()}`;},[sessionFilters,lat,lng]);
   useEffect(()=>{queueMicrotask(()=>setIndex(0));},[query]);
-  const router=useRouter();const resource=useMemberResource<{profiles:DeckProfile[];locationRequired?:boolean;error?:string;widened?:boolean;widenedNotice?:string;hardEmpty?:boolean;hardEmptyNotice?:string}>(`/api/profiles${query}`);
+  const router=useRouter();const resource=useMemberResource<{profiles:DeckProfile[];locationRequired?:boolean;error?:string;widened?:boolean;widenedNotice?:string;hardEmpty?:boolean;hardEmptyNotice?:string;needsOnboardingGate?:boolean}>(`/api/profiles${query}`);
+ /* Onboarding Non-Negotiables Gate: the server flags members with zero
+    non-negotiables who never explicitly skipped — the deck is unreachable by
+    URL until they finish /onboarding?gate=1 (ruling 2026-11-29). */
+ useEffect(()=>{if(resource.data?.needsOnboardingGate)router.replace('/onboarding?gate=1');},[resource.data?.needsOnboardingGate,router]);
   const [index,setIndex]=useState(0);const [busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);const [notice,setNotice]=useState<string|null>(null);const [detail,setDetail]=useState<string|null>(null);const [inviteCopied,setInviteCopied]=useState(false);
   async function copyInvite(){try{await navigator.clipboard.writeText(window.location.origin+'/');setInviteCopied(true);}catch{/* clipboard unavailable */}}
   const current=resource.data?.profiles[index];

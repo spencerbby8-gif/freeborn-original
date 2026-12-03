@@ -189,6 +189,25 @@ export const PUBLIC_FILTER_KEYS = Object.values(PREFERENCE_REGISTRY)
 
 export type PublicFilterKey = (typeof PUBLIC_FILTER_KEYS)[number];
 
+/* Onboarding Non-Negotiables Gate — flow-state-in-filter-values.
+ *
+ * This reserved key is NOT a preference and NOT part of PREFERENCE_REGISTRY:
+ * it marks that the member explicitly skipped the onboarding gate ("Skip for
+ * now"), so the deck route can tell "chose to browse without non-negotiables"
+ * apart from "never saw the gate". It lives inside filter_values because the
+ * gate ships with NO migration (DECISIONS.md #5 ruling, 2026-11-29): the
+ * filter_values jsonb CHECK constrains only the JSON shape, not the keys.
+ * If a dedicated column ever lands, this key MIGRATES to it and stops being
+ * written here — consumers must keep treating it as opaque flow state:
+ * never scored, never filtered on, never rendered as a preference.
+ */
+export const ONBOARDING_GATE_SKIP_KEY = "onboarding_gate";
+export const ONBOARDING_GATE_SKIP_VALUE = "skipped";
+/** DECISIONS.md #5: a member needs this many non-negotiables before the deck
+ * opens. The onboarding step enforces it in the UI; the deck route enforces
+ * it in the response flag (needsOnboardingGate). Single source for both. */
+export const ONBOARDING_GATE_MIN_MUST_MATCH = 3;
+
 export function isPublicFilterKey(raw: unknown): raw is string {
   return typeof raw === "string" && PUBLIC_FILTER_KEYS.includes(raw);
 }

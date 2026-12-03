@@ -6,10 +6,12 @@ import { createSupabaseBrowserClient, getAccessToken } from "@/lib/supabase/brow
 import { announceAuthEntryReady, retargetAuthEntry } from "@/lib/auth/entry-toast";
 import { STEP_ORDER, type OnboardingDraft, type OnboardingStepName } from "@/lib/onboarding-data";
 import { OnboardingFlow } from "@/components/onboarding/flow";
+import { ValuesGate } from "@/components/onboarding/values-gate";
 
 type GateState =
   | { phase: "loading" }
   | { phase: "error" }
+  | { phase: "gate" }
   | { phase: "ready"; draft: OnboardingDraft; initialStep: OnboardingStepName };
 
 /**
@@ -83,6 +85,15 @@ export function OnboardingGate() {
         }
 
         if (json.completed) {
+          /* Non-Negotiables Gate (ruling 2026-11-29): the deck route redirects
+             members with zero non-negotiables who never skipped, so the gate
+             must be reachable for COMPLETED members at /onboarding?gate=1 —
+             rendering the standalone step here is what prevents an infinite
+             /app <-> /onboarding redirect loop. */
+          if (new URLSearchParams(window.location.search).get("gate") === "1") {
+            setState({ phase: "gate" });
+            return;
+          }
           // Finished members land in the app shell (tabs included), never on
           // the bare discovery page.
           if (memberId) retargetAuthEntry(memberId, "/onboarding", "/app");
@@ -117,6 +128,16 @@ export function OnboardingGate() {
         <p className="max-w-md text-sm text-[var(--color-mist)]">Your session or setup may be temporarily unavailable. Please try again.</p>
         <button type="button" className="btn-ember px-6 py-3" onClick={() => window.location.reload()}>Try again</button>
       </div>
+    );
+  }
+
+  if (state.phase === "gate") {
+    return (
+      <ValuesGate
+        stepIndex={STEP_ORDER.length - 1}
+        totalSteps={STEP_ORDER.length}
+        mode="standalone"
+      />
     );
   }
 

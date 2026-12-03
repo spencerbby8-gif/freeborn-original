@@ -1,7 +1,7 @@
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 import { dbErrorMessage, normalizeDisplayName } from "@/lib/field-rules";
-import { isPublicFilterKey, valuesInEnum, PUBLIC_FILTER_KEYS } from "@/lib/vault-schema";
+import { isPublicFilterKey, valuesInEnum, PUBLIC_FILTER_KEYS, ONBOARDING_GATE_SKIP_KEY, ONBOARDING_GATE_SKIP_VALUE } from "@/lib/vault-schema";
 
 export async function GET(request: Request) {
   const supabase = await createSupabaseClientForApi(request);
@@ -194,6 +194,12 @@ export async function POST(request: Request) {
         }
         const merged: Record<string, string[]> = {};
         for (const [key, value] of Object.entries(currentValues)) {
+          /* The reserved onboarding-gate marker round-trips on every merge —
+             dropping it would re-gate a member who explicitly skipped. */
+          if (key === ONBOARDING_GATE_SKIP_KEY && Array.isArray(value) && value.every((v) => typeof v === "string")) {
+            merged[key] = value;
+            continue;
+          }
           if (isPublicFilterKey(key) && Array.isArray(value) && value.every((v) => typeof v === "string")) {
             merged[key] = value;
           }
@@ -203,10 +209,24 @@ export async function POST(request: Request) {
           if (typeof incoming !== "object" || incoming === null || Array.isArray(incoming)) {
             return Response.json({ error: "filterValues must be an object of preference key to answers." }, { status: 400 });
           }
-          if (Object.keys(incoming).length > PUBLIC_FILTER_KEYS.length) {
+          /* +1: the reserved onboarding-gate marker may ride alongside the
+             12 public keys (flow-state-in-filter_values — see vault-schema.ts). */
+          if (Object.keys(incoming).length > PUBLIC_FILTER_KEYS.length + 1) {
             return Response.json({ error: "Unknown preference key." }, { status: 400 });
           }
           for (const [key, value] of Object.entries(incoming)) {
+            if (key === ONBOARDING_GATE_SKIP_KEY) {
+              /* Opaque flow state: only the exact skip marker is admitted;
+                 never scored, never a non-negotiable. */
+              if (
+                !Array.isArray(value) || (value as unknown[]).length !== 1 ||
+                (value as unknown[])[0] !== ONBOARDING_GATE_SKIP_VALUE
+              ) {
+                return Response.json({ error: "Unknown preference key." }, { status: 400 });
+              }
+              merged[key] = [ONBOARDING_GATE_SKIP_VALUE];
+              continue;
+            }
             if (!isPublicFilterKey(key)) {
               return Response.json({ error: "Unknown preference key." }, { status: 400 });
             }

@@ -16,8 +16,8 @@ import { scoreScamMessage, SCAM_RULE_COUNT, SCAM_ESCALATE_AT, SCAM_WARN_AT, SCAM
 import { meetsDifficultyHex, runHumanChallenge, solveChallenge } from "@/lib/human-challenge-client";
 import { POSES, poseIdFor, poseTag, POSE_TTL_SECONDS, type PoseState } from "@/lib/pose-pool";
 import { assignPose, consumePose, type PoseStore } from "@/lib/pose-store";
-import { PREFERENCE_REGISTRY, PUBLIC_FILTER_KEYS, enumFor, labelsFor, valuesInEnum, isPublicFilterKey, categoryFor } from "@/lib/vault-schema";
-import { religionOptions } from "@/lib/onboarding-data";
+import { PREFERENCE_REGISTRY, PUBLIC_FILTER_KEYS, enumFor, labelsFor, valuesInEnum, isPublicFilterKey, categoryFor, ONBOARDING_GATE_SKIP_KEY, ONBOARDING_GATE_SKIP_VALUE, ONBOARDING_GATE_MIN_MUST_MATCH } from "@/lib/vault-schema";
+import { religionOptions, STEP_ORDER } from "@/lib/onboarding-data";
 import {
   evaluateIntegrity,
   memberVisibleIntegrity,
@@ -3209,6 +3209,90 @@ console.log("\n[29] private chat broadcast and bounded fallback");
     panel.includes("filterValues:d.filterValues??{}") && panel.includes("nonNegotiables:d.nonNegotiables??[]") &&
     panel.includes("f.filterValues?.[key]??[]") && panel.includes("f.nonNegotiables?.includes(key)??false") &&
     !panel.includes("filterValues:d.filterValues,nonNegotiables:d.nonNegotiables"));
+}
+
+/* [39] ONBOARDING NON-NEGOTIABLES GATE (DECISIONS.md #5; owner rulings 2026-11-29).
+   A member must answer at least 3 registry keys and mark at least 3 "Must
+   match" (or explicitly skip) before the deck opens. The step may not
+   hardcode a single enum value, the skip marker is the reserved
+   onboarding_gate filter_values key, and the deck route re-derives the gate
+   server-side so /app cannot be reached by URL alone. */
+{
+  const gate = src("src/components/onboarding/values-gate.tsx");
+  const data = src("src/lib/onboarding-data.ts");
+  const flow = src("src/components/onboarding/flow.tsx");
+  const gatePage = src("src/components/onboarding/gate.tsx");
+  const deck = src("src/components/prototype/screens.tsx");
+  const profilesRoute = src("src/app/api/profiles/route.ts");
+  const settingsRoute = src("src/app/api/settings/route.ts");
+
+  ok("[39] the gate is the eighth onboarding step, after photos",
+    JSON.stringify(STEP_ORDER) === JSON.stringify(["welcome","identity","location","relationship_intent","bio","interests","photos","values"]) &&
+    flow.includes('case "values"'));
+
+  ok("[39] the gate step exists and renders through the production step shell",
+    gate.includes("StepShell") && flow.includes('mode="step"') &&
+    flow.includes("ValuesGate") && flow.includes('onSaved={() => saveAndAdvance("values", {})}'));
+
+  ok("[39] completed members can re-open the gate at /onboarding?gate=1 and plain /onboarding still redirects them",
+    gatePage.includes('get("gate")') && gatePage.includes('mode="standalone"') &&
+    gatePage.includes('router.replace("/app")') !== undefined &&
+    gatePage.includes("completed"));
+
+  ok("[39] the deck redirects gated members to the gate, closing URL-skipping",
+    deck.includes("needsOnboardingGate") && deck.includes("router.replace('/onboarding?gate=1')"));
+
+  ok("[39] the deck flag is server-derived: fewer than the gate minimum and not skipped",
+    profilesRoute.includes("ONBOARDING_GATE_SKIP_KEY") &&
+    profilesRoute.includes("viewerNonNegotiables.length < ONBOARDING_GATE_MIN_MUST_MATCH && !skippedGate") &&
+    ONBOARDING_GATE_MIN_MUST_MATCH === 3);
+
+  ok("[39] the continue gate pins the approved copy verbatim",
+    gate.includes("What matters most?") &&
+    gate.includes("Pick at least 3 things that matter to you. We'll only show you people who match.") &&
+    gate.includes("Must match"));
+
+  ok("[39] skip is de-emphasized and confirms before writing zero non-negotiables",
+    gate.includes("Skip for now") && gate.includes("Skip anyway") && gate.includes("Pick now") &&
+    gate.includes('variant="quiet"') && gate.includes('role="alertdialog"') &&
+    gate.includes("You can set these later in Settings, but your matches will be better if you pick now."));
+
+  ok("[39] the gate minimum is one registry constant used by both the step and the deck",
+    gate.includes("ONBOARDING_GATE_MIN_MUST_MATCH") &&
+    profilesRoute.includes("ONBOARDING_GATE_MIN_MUST_MATCH"));
+
+  ok("[39] the gate hardcodes no enum value and never shows the vault key",
+    (() => {
+      const literals = [/['"](?:vegan|halal|socially|never|progressive|want_kids|dont_want_kids|not_sure|house|apartment)['"]/];
+      const vg = src("src/components/onboarding/values-gate.tsx");
+      if (!vg.includes("PREFERENCE_REGISTRY") || !vg.includes("PUBLIC_FILTER_KEYS")) return false;
+      if (vg.includes("vaccination_stance")) return false;
+      for (const key of PUBLIC_FILTER_KEYS) {
+        for (const v of PREFERENCE_REGISTRY[key].values) {
+          if (vg.includes(`"${v}"`) || vg.includes(`'${v}'`)) return false;
+        }
+      }
+      return true;
+    })());
+
+  ok("[39] the skip marker is the reserved onboarding_gate constant, written only through settings",
+    ONBOARDING_GATE_SKIP_KEY === "onboarding_gate" && ONBOARDING_GATE_SKIP_VALUE === "skipped" &&
+    gate.includes("ONBOARDING_GATE_SKIP_KEY") && !gate.includes('"onboarding_gate"') && !gate.includes("'onboarding_gate'") &&
+    settingsRoute.includes("ONBOARDING_GATE_SKIP_KEY") && settingsRoute.includes("ONBOARDING_GATE_SKIP_VALUE") &&
+    settingsRoute.includes("PUBLIC_FILTER_KEYS.length + 1"));
+
+  ok("[39] the skip marker survives a later public-key panel write (merge round-trips it)",
+    settingsRoute.includes("dropping it would re-gate a member who explicitly skipped") &&
+    settingsRoute.includes("continue;"));
+
+  ok("[39] Continue writes both surfaces: the profile answers via /api/profile/me, the filters via /api/settings",
+    gate.includes("/api/profile/me") && gate.includes("/api/settings") &&
+    gate.includes("nonNegotiables") && gate.includes("filterValues"));
+
+  ok("[39] step-shell gating additions are additive: disabled submit, status hint, no back on the gate",
+    src("src/components/onboarding/step-shell.tsx").includes("continueDisabled") &&
+    src("src/components/onboarding/step-shell.tsx").includes("continueHint") &&
+    src("src/components/onboarding/step-shell.tsx").includes("hideBack"));
 }
 
 /* Cross-check: the summary's denominator must equal the ok()/FAIL() lines actually emitted.

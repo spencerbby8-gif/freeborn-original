@@ -102,6 +102,7 @@ export const STEP_ORDER = [
   "bio", // bio + optional work/education
   "interests", // lifestyle + interests
   "photos", // photo foundation → completes onboarding
+  "values", // non-negotiables gate: 3 must-matches before the deck (DECISIONS.md #5)
 ] as const;
 
 export type OnboardingStepName = (typeof STEP_ORDER)[number];
