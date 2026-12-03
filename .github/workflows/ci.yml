@@ -111,6 +111,9 @@ jobs:
       - name: Date-outcome loop contracts (blocking)
         run: npm run test:date-outcome
 
+      - name: Comment-to-like note contracts (blocking)
+        run: npm run test:likes-note
+
       - name: Mutual-Filter Vault visibility contracts (blocking)
         run: npm run test:vault-visibility
 

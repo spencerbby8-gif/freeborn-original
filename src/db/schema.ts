@@ -379,6 +379,12 @@ export const userSwipes = pgTable(
       .references(() => userProfiles.id, { onDelete: "cascade" }),
     action: text("action").notNull(),
     note: text("note"),
+    /** A.6 comment-to-like: which displayed element the note engages with
+        ('photo' | 'prompt' | 'bio'). Null ⇔ note is null (DB CHECK). */
+    noteKind: text("note_kind"),
+    /** Zero-based index into the recipient's displayed photos, set iff
+        noteKind='photo' (DB CHECK). Range-vs-current-photos is app law. */
+    notePhotoIndex: integer("note_photo_index"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(utcNow),
   },
   (t) => [

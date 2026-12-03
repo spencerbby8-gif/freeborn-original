@@ -7,10 +7,14 @@ import { PhotoImage } from "@/components/ui/photo-image";
 import { VerifyBadge } from "@/components/verify-badge";
 import { PrototypeIcon } from "./frame";
 import type { DeckProfile } from "./data";
-export function DiscoveryCard({profile:p,busy=false,illustrative=false,onOpen,onChoice,onHello}:{profile:DeckProfile;busy?:boolean;illustrative?:boolean;onOpen?:()=>void;onChoice?:(choice:'like'|'pass'|'superlike')=>void|Promise<void>;onHello?:()=>void}){
+export function DiscoveryCard({profile:p,busy=false,illustrative=false,onOpen,onChoice,onHello,onLikeIntent}:{profile:DeckProfile;busy?:boolean;illustrative?:boolean;onOpen?:()=>void;onChoice?:(choice:'like'|'pass'|'superlike')=>void|Promise<void>;onHello?:()=>void;onLikeIntent?:(intent:'like'|'superlike')=>void}){
  const [drag,setDrag]=useState(0);const [choice,setChoice]=useState<'like'|'pass'|'superlike'|null>(null);
  const pointer=useRef<{id:number;x:number;y:number;horizontal:boolean}|null>(null);const locked=useRef(false);const suppressClick=useRef(false);
- const choose=async(next:'like'|'pass'|'superlike')=>{if(busy||locked.current||!onChoice||illustrative)return;locked.current=true;setChoice(next);setDrag(0);try{await new Promise(r=>window.setTimeout(r,160));await onChoice(next);}finally{locked.current=false;setChoice(null);}};
+ /* A.6 comment-to-like: when the surface provides onLikeIntent, initiating
+    like/spark intents open the note composer INSTEAD of sending — the card
+    stays put under the sheet. Pass and every other behavior are unchanged;
+    without the prop this component behaves exactly as before. */
+ const choose=async(next:'like'|'pass'|'superlike')=>{if(busy||locked.current||!onChoice||illustrative)return;if(onLikeIntent&&next!=='pass'){onLikeIntent(next);return;}locked.current=true;setChoice(next);setDrag(0);try{await new Promise(r=>window.setTimeout(r,160));await onChoice(next);}finally{locked.current=false;setChoice(null);}};
  const tags=Array.from(new Set([...(p.interests??[]),...(p.lifestyle??[]),...p.traits])).slice(0,3);
  const feet=p.heightCm?Math.floor(Math.round(p.heightCm/2.54)/12):null;const inches=p.heightCm?Math.round(p.heightCm/2.54)%12:null;
  const content=<><h2 className="card-name">{p.name} {p.verified&&!illustrative&&<span className="verified"><VerifyBadge size={17}/></span>}</h2><p className="card-sub">{[p.age,p.occupation,p.city].filter(Boolean).join(' · ')}</p>{(p.heightCm||p.presence&&p.presence!=='hidden')&&<p className="card-meta">{p.heightCm&&<span className="card-height">{feet}’{inches}”</span>}{p.presence&&p.presence!=='hidden'&&!illustrative&&<>{p.heightCm&&<span className="sep">·</span>}<span className="pulse-dot"/>{p.presence==='now'?'Active now':p.presence==='today'?'Active today':'Active this week'}</>}</p>}{tags.length>0&&<div className="card-tags">{tags.map(t=><span key={t}>{t}</span>)}</div>}{(p.headline||p.promptAnswer)&&<p className="card-bio">{p.headline||p.promptAnswer}</p>}</>;

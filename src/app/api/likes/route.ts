@@ -18,6 +18,76 @@ import { getMember, getLocalProfile } from "@/lib/app-auth";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { isUuid } from "@/lib/uuid";
 
+/* --- A.6 comment-to-like ------------------------------------------------- */
+
+const NOTE_MAX = 280;
+const NOTE_KINDS = ["photo", "prompt", "bio"] as const;
+type NoteKind = (typeof NOTE_KINDS)[number];
+type NoteState = { note: string; noteKind: NoteKind; notePhotoIndex: number | null };
+
+/**
+ * Displayed photo order for a member (primary first, then position) — the
+ * same order the deck shows, so a stored anchor index resolves honestly.
+ */
+async function photoUrlsFor(userId: string) {
+  const rows = await db
+    .select({ storagePath: profilePhotos.storagePath })
+    .from(profilePhotos)
+    .where(eq(profilePhotos.userId, userId))
+    .orderBy(desc(profilePhotos.isPrimary), profilePhotos.position);
+  return rows.map((r) => resolvePhotoUrl(r.storagePath));
+}
+
+function notePayload(
+  row: { note: string | null; noteKind: string | null; notePhotoIndex: number | null },
+  anchorPhotos: string[]
+) {
+  if (!row.note || !row.noteKind) return { note: null, noteKind: null, notePhotoIndex: null, notePhoto: null };
+  const anchored =
+    row.noteKind === "photo" &&
+    row.notePhotoIndex != null &&
+    row.notePhotoIndex >= 0 &&
+    row.notePhotoIndex < anchorPhotos.length
+      ? anchorPhotos[row.notePhotoIndex]
+      : null;
+  return { note: row.note, noteKind: row.noteKind, notePhotoIndex: row.notePhotoIndex, notePhoto: anchored };
+}
+
+/**
+ * Validate the A.6 comment payload. Absent fields → null state (allowed only
+ * for responding likes; a FRESH initiating like is refused in-transaction
+ * with needsComment — the API cannot be bypassed by scripted bare likes).
+ */
+function validateNoteInput(
+  raw: { note?: unknown; noteKind?: unknown; notePhotoIndex?: unknown },
+  targetPhotoCount: number
+): { ok: true; state: NoteState | null } | { ok: false; error: string; needsComment?: boolean } {
+  const hasNote = raw.note !== undefined && raw.note !== null;
+  const hasKind = raw.noteKind !== undefined && raw.noteKind !== null;
+  const hasIndex = raw.notePhotoIndex !== undefined && raw.notePhotoIndex !== null;
+  if (!hasNote && !hasKind && !hasIndex) return { ok: true, state: null };
+  if (typeof raw.note !== "string") return { ok: false, error: "A note must be text." };
+  const note = raw.note.trim();
+  if (note.length < 1) return { ok: false, error: "Write a few words first.", needsComment: true };
+  if (note.length > NOTE_MAX) return { ok: false, error: `Keep the note within ${NOTE_MAX} characters.` };
+  if (!hasKind || typeof raw.noteKind !== "string" || !NOTE_KINDS.includes(raw.noteKind as NoteKind))
+    return { ok: false, error: "Pick what the note is about — a photo, their prompt, or their profile." };
+  const noteKind = raw.noteKind as NoteKind;
+  let notePhotoIndex: number | null = null;
+  if (noteKind === "photo") {
+    if (!hasIndex || typeof raw.notePhotoIndex !== "number" || !Number.isInteger(raw.notePhotoIndex) || raw.notePhotoIndex < 0)
+      return { ok: false, error: "Choose which photo the note is about." };
+    if (raw.notePhotoIndex >= targetPhotoCount)
+      return { ok: false, error: "That photo isn't on their profile anymore." };
+    notePhotoIndex = raw.notePhotoIndex;
+  } else if (hasIndex) {
+    return { ok: false, error: "Only a photo note points at a photo." };
+  }
+  return { ok: true, state: { note, noteKind, notePhotoIndex } };
+}
+
+/* -------------------------------------------------------------------------- */
+
 async function profileCard(id: string) {
   const p = await getLocalProfile(id);
   if (!p) return null;
@@ -62,7 +132,14 @@ async function readLikes(request: Request) {
   );
 
   const myRows = await db
-    .select({ likedId: userSwipes.likedId, action: userSwipes.action, createdAt: userSwipes.createdAt })
+    .select({
+      likedId: userSwipes.likedId,
+      action: userSwipes.action,
+      createdAt: userSwipes.createdAt,
+      note: userSwipes.note,
+      noteKind: userSwipes.noteKind,
+      notePhotoIndex: userSwipes.notePhotoIndex,
+    })
     .from(userSwipes)
     .where(and(eq(userSwipes.likerId, member.id), inArray(userSwipes.action, ["like", "superlike"])))
     .orderBy(desc(userSwipes.createdAt));
@@ -71,14 +148,25 @@ async function readLikes(request: Request) {
   for (const row of myRows) {
     if (blockedSet.has(row.likedId)) continue;
     const card = await profileCard(row.likedId);
-    if (card) liked.push({ ...card, superlike: row.action === "superlike", likedAt: row.createdAt });
+    if (card) liked.push({ ...card, superlike: row.action === "superlike", likedAt: row.createdAt, ...notePayload(row, await photoUrlsFor(row.likedId)) });
   }
 
   const theirRows = await db
-    .select({ likerId: userSwipes.likerId, action: userSwipes.action, createdAt: userSwipes.createdAt })
+    .select({
+      likerId: userSwipes.likerId,
+      action: userSwipes.action,
+      createdAt: userSwipes.createdAt,
+      note: userSwipes.note,
+      noteKind: userSwipes.noteKind,
+      notePhotoIndex: userSwipes.notePhotoIndex,
+    })
     .from(userSwipes)
     .where(and(eq(userSwipes.likedId, member.id), inArray(userSwipes.action, ["like", "superlike"])))
     .orderBy(desc(userSwipes.createdAt));
+
+  /* The recipient's own displayed photos: incoming photo-anchored notes point
+     at THESE, resolved at read time (never a stored URL that can rot). */
+  const myPhotoUrls = await photoUrlsFor(member.id);
 
   const likedYou = [];
   for (const row of theirRows) {
@@ -99,6 +187,7 @@ async function readLikes(request: Request) {
       likedAt: row.createdAt,
       matched: Boolean(match && (match.status === "active" || match.status === "archived")),
       matchId: match && (match.status === "active" || match.status === "archived") ? match.id : null,
+      ...notePayload(row, myPhotoUrls),
     });
   }
 
@@ -124,7 +213,15 @@ async function recordChoice(request: Request) {
   } catch {
     return Response.json({ error: "Invalid request body." }, { status: 400 });
   }
-  const payload = (body ?? {}) as { profileId?: string; choice?: string; action?: string; requireIncomingLike?: boolean };
+  const payload = (body ?? {}) as {
+    profileId?: string;
+    choice?: string;
+    action?: string;
+    requireIncomingLike?: boolean;
+    note?: unknown;
+    noteKind?: unknown;
+    notePhotoIndex?: unknown;
+  };
 
   /* Deliberate pass-reset: members choose to see passed people again. */
   if (payload.action === "reset-passes") {
@@ -199,6 +296,22 @@ async function recordChoice(request: Request) {
   if (member.id === profileId)
     return Response.json({ error: "You can't swipe on your own profile." }, { status: 400 });
 
+  /* A.6: pass stays pure — no note ever rides a pass. */
+  if (choice === "pass" && (payload.note !== undefined || payload.noteKind !== undefined || payload.notePhotoIndex !== undefined))
+    return Response.json({ error: "A pass never carries a note." }, { status: 400 });
+
+  /* A.6: the note payload is validated against the target's ACTUAL displayed
+     photo count before anything is written — a photo anchor must point at a
+     photo the surface really showed. */
+  const [photoCountRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(profilePhotos)
+    .where(eq(profilePhotos.userId, profileId));
+  const noteCheck = validateNoteInput(payload, photoCountRow?.count ?? 0);
+  if (!noteCheck.ok)
+    return Response.json({ error: noteCheck.error, ...(noteCheck.needsComment ? { needsComment: true } : {}) }, { status: 400 });
+  const noteState = noteCheck.state;
+
   // Serialize both directions with block/unblock. This closes the simultaneous
   // reciprocal-like race and prevents creating a match over a committed block.
   const result = await db.transaction(async (tx) => {
@@ -219,8 +332,24 @@ async function recordChoice(request: Request) {
     // A message-from-Likes action only implies a like back while the incoming
     // like is still real. Do not silently send a new one if it was withdrawn.
     if (payload.requireIncomingLike === true && (choice !== "like" || (!backSwipe && !existing))) return { incomingGone:true as const };
-    await tx.insert(userSwipes).values({ likerId: member.id, likedId: profileId, action: choice })
-      .onConflictDoUpdate({target:[userSwipes.likerId,userSwipes.likedId],set:{action:choice,createdAt:new Date()}});
+    /* A.6 comment-to-like: a FRESH like (no back-swipe, no existing match) is
+       the deliberate path — it must carry a note anchored to something the
+       surface actually showed. Like-backs and re-likes stay one-tap; a note
+       travels only when actually sent. */
+    if (choice !== "pass" && !backSwipe && !existing && !noteState) return { needsComment: true as const };
+    /* The note columns are always written with the swipe: a comment-less
+       re-like CLEARS a previous note (stale notes never outlive their
+       author's intent), and a pass clears too. The DB pairing CHECKs hold
+       underneath regardless of which code path writes. */
+    const noteColumns = choice === "pass"
+      ? { note: null, noteKind: null, notePhotoIndex: null }
+      : {
+          note: noteState?.note ?? null,
+          noteKind: noteState?.noteKind ?? null,
+          notePhotoIndex: noteState?.notePhotoIndex ?? null,
+        };
+    await tx.insert(userSwipes).values({ likerId: member.id, likedId: profileId, action: choice, ...noteColumns })
+      .onConflictDoUpdate({target:[userSwipes.likerId,userSwipes.likedId],set:{action:choice,createdAt:new Date(),...noteColumns}});
     const [{ count }] = await tx.select({ count: sql<number>`count(*)::int` }).from(userSwipes)
       .where(and(eq(userSwipes.likedId, profileId), eq(userSwipes.action, "like")));
     if (choice === "pass") return { likes: count, matched: false, matchId: null, newlyMatched: false };
@@ -237,6 +366,7 @@ async function recordChoice(request: Request) {
     return {likes:count,matched:true,matchId:winner.id,newlyMatched:false};
   });
   if ('blocked' in result) return Response.json({error:'Not available.'},{status:403});
+  if ('needsComment' in result) return Response.json({error:'Add a short note to send a like — pick the photo, prompt, or something from their profile that stood out.',needsComment:true},{status:400});
   if ('ended' in result) return Response.json({error:'This conversation has ended.',endedPreviously: true},{status:409});
   if ('incomingGone' in result) return Response.json({error:'This like is no longer available. No message was sent.'},{status:409});
   return Response.json({ok:true,...result});

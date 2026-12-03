@@ -12,11 +12,11 @@
     "supabase/migrations/20261102090100_fb15_retention_scheduling.sql"
   ],
   "expected": {
-    "steps": 61,
+    "steps": 62,
     "publicTables": 58,
-    "publicColumns": 548,
+    "publicColumns": 550,
     "publicIndexes": 155,
-    "publicChecks": 115
+    "publicChecks": 119
   },
   "steps": [
     {
@@ -384,6 +384,12 @@
       "name": "date_outcomes",
       "path": "supabase/migrations/20261205000000_date_outcomes.sql",
       "sha256": "b9de610ee578e5cc96d79c8694fa76322d352d1ecbd81f8f34bf1a669eeff2be"
+    },
+    {
+      "version": "20261206000000",
+      "name": "like_notes",
+      "path": "supabase/migrations/20261206000000_like_notes.sql",
+      "sha256": "2cee461908cd724987c3a0fb1009a7a3a9f4d3d6f8b169f6007c90344fd727fb"
     }
   ]
 }
