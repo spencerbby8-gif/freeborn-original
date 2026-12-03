@@ -7,7 +7,7 @@ import { suppressedUserIds } from "@/lib/identity-resolve";
 import { getMember } from "@/lib/app-auth";
 import { ageFromBirthDate } from "@/lib/age";
 import { coordinateOrigin } from "@/lib/coordinate-origin";
-import { PREFERENCE_REGISTRY } from "@/lib/vault-schema";
+import { PREFERENCE_REGISTRY, ONBOARDING_GATE_SKIP_KEY, ONBOARDING_GATE_SKIP_VALUE, ONBOARDING_GATE_MIN_MUST_MATCH } from "@/lib/vault-schema";
 
 /* Registry-driven candidate answers (Addition 1: no column mapping lives here).
    drizzle's own table metadata provides DB column name -> row property; the
@@ -202,6 +202,23 @@ async function readDiscovery(request: Request) {
      which must leave the deck byte-identical to the pre-feature ranking. */
   const viewerFilterValues = sanitizeFilterValues(storedFilterValues);
   const viewerNonNegotiables = sanitizeNonNegotiables(storedNonNegotiables, viewerFilterValues);
+
+  /* Onboarding Non-Negotiables Gate (DECISIONS.md #5; rulings 2026-11-29):
+     a member with FEWER than the gate minimum (3) non-negotiables who never
+     explicitly skipped the onboarding gate gets needsOnboardingGate on the
+     deck response — the
+     DiscoverScreen redirects them to /onboarding?gate=1, so the deck cannot
+     be reached by URL. The skip marker is the reserved flow-state key in
+     filter_values (see vault-schema.ts), read here BEFORE sanitization
+     because sanitizeFilterValues strips non-registry keys by design. */
+  const rawGateValues =
+    typeof storedFilterValues === "object" && storedFilterValues !== null && !Array.isArray(storedFilterValues)
+      ? (storedFilterValues as Record<string, unknown>)
+      : null;
+  const skippedGate =
+    Array.isArray(rawGateValues?.[ONBOARDING_GATE_SKIP_KEY]) &&
+    (rawGateValues[ONBOARDING_GATE_SKIP_KEY] as unknown[]).includes(ONBOARDING_GATE_SKIP_VALUE);
+  const needsOnboardingGate = viewerNonNegotiables.length < ONBOARDING_GATE_MIN_MUST_MATCH && !skippedGate;
 
   const url = new URL(request.url);
   const vaxParam = url.searchParams.get("vax"); // any | vaccinated | unvaccinated
@@ -701,6 +718,7 @@ async function readDiscovery(request: Request) {
   }
   return Response.json({
     profiles: out,
+    ...(needsOnboardingGate ? { needsOnboardingGate: true } : {}),
     facets,
     ...(widening
       ? {

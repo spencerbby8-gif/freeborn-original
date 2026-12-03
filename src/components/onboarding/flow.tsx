@@ -13,6 +13,7 @@ import { createSupabaseBrowserClient, getAccessToken } from "@/lib/supabase/brow
 
 import { IdentityStep, IntentionsStep, LocationStep, WelcomeStep } from "./steps-a";
 import { AboutStep, PhotosStep, VibeStep } from "./steps-b";
+import { ValuesGate } from "@/components/onboarding/values-gate";
 
 const TOTAL_STEPS = STEP_ORDER.length;
 
@@ -192,6 +193,16 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
         return <VibeStep {...common} />;
       case "photos":
         return <PhotosStep {...common} />;
+      case "values":
+        return (
+          <ValuesGate
+            stepIndex={stepIndex}
+            totalSteps={TOTAL_STEPS}
+            mode="step"
+            onSaved={() => saveAndAdvance("values", {})}
+            saveStatus={saveStatus}
+          />
+        );
     }
   };
 

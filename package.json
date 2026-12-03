@@ -36,6 +36,7 @@
     "test:chat-media": "node scripts/prototype/chat-media-contracts.mjs",
     "test:discovery-privacy": "node scripts/prototype/discovery-privacy-contracts.mjs",
     "test:four-category": "node scripts/prototype/four-category-filter-contracts.mjs",
+    "test:onboarding-gate": "node scripts/prototype/onboarding-gate-contracts.mjs",
     "test:experience-db": "node scripts/prototype/discovery-local-db.mjs",
     "test:landing": "node scripts/prototype/landing-acceptance.cjs",
     "test:filter-storage": "node scripts/prototype/filter-storage-contracts.mjs",
