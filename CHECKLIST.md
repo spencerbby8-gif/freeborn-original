@@ -2,6 +2,11 @@
 
 > Owner-ruled status page. Read this before touching anything.
 > Last updated: 2026-12-04 by the outgoing agent, exactly per owner instruction.
+>
+> **STANDING RULE (owner, 2026-12-04): after EVERY task the owner approves end-to-end,
+> update THIS checklist in the same delivery — mark the task `[x]` with the date and
+> the evidence reference, and move the "start from" pointer. An unmarked checklist
+> means the task is not closed. No exceptions.**
 
 ---
 
@@ -113,8 +118,13 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ## Working rules for the next agent
 
-1. Start from A.5 — ask the owner what they disagree with and what direction they want.
-2. Every claim gets hard evidence (DB rows, screenshots, network captures). No AI sht.
-3. Never damage the UI. Exact Freeborn UI experience, sleek and organized.
-4. Blueprint pins above are law. The we-met banner must never auto-appear on chat open.
-5. Do not build on the PR #112 changes or the A.6 build without the owner's explicit go.
+1. **Keep this checklist current — it is the owner's status page.** After every task the
+   owner approves end-to-end, update this file in that same delivery: mark the task `[x]`
+   (with date + evidence reference), add any newly agreed tasks, and move the
+   "start from" pointer. The owner's approval is what makes a task "done"; your job is to
+   record it here immediately. Never leave an approved task unmarked.
+2. Start from A.5 — ask the owner what they disagree with and what direction they want.
+3. Every claim gets hard evidence (DB rows, screenshots, network captures). No AI sht.
+4. Never damage the UI. Exact Freeborn UI experience, sleek and organized.
+5. Blueprint pins above are law. The we-met banner must never auto-appear on chat open.
+6. Do not build on the PR #112 changes or the A.6 build without the owner's explicit go.
