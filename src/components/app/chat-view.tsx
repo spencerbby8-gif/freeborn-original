@@ -1411,7 +1411,7 @@ export function Thread({
         outcome !== null && outcome.wantAgain !== null ? (
           /* Saved (answered) state — slim, quiet, private. */
           <div
-            className="animate-scale-in mb-2 flex items-center gap-2.5 rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3 pr-10"
+            className="animate-scale-in mx-4 mb-2 flex items-center gap-2.5 rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3 pr-10"
             style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02))" }}
             role="status"
             aria-label="Private date note"
@@ -1453,7 +1453,7 @@ export function Thread({
           /* Private outcome question — reachable ONLY after an explicit
              "Yes, we met" report (or restored from one). */
           <div
-            className="animate-scale-in mb-2 relative rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3.5 pr-10"
+            className="animate-scale-in mx-4 mb-2 relative rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3.5 pr-10"
             style={{ background: "radial-gradient(130% 150% at 0% 0%, rgba(233,195,124,0.15), transparent 55%), linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02))" }}
             role="status"
             aria-label="Private date outcome"
@@ -1494,7 +1494,7 @@ export function Thread({
           /* The subtle check-in — the ONLY entry point, and only for an
              eligible (≥7-day, genuinely two-way) conversation. */
           <div
-            className="animate-scale-in mb-2 relative rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3.5 pr-10"
+            className="animate-scale-in mx-4 mb-2 relative rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3.5 pr-10"
             style={{ background: "radial-gradient(130% 150% at 0% 0%, rgba(233,195,124,0.15), transparent 55%), linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02))" }}
             role="status"
             aria-label="We Met check-in"
@@ -1538,7 +1538,7 @@ export function Thread({
 
       {/* Reply / quote preview */}
       {replyTo ? (
-        <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5">
+        <div className="mx-4 mb-2 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5">
           <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">

@@ -58,28 +58,24 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ### UNFINISHED — owner-flagged
 
-- [ ] **WE-MET — NEW PRODUCT DIRECTION RECORDED, NOT IMPLEMENTED (owner, 2026-12-04).**
-      This supersedes the previous immediate-on-match banner note. The current build still
-      renders We Met as soon as a matched chat opens — that behaviour is rejected and must
-      not ship as-is. **Approved direction (product/design only; nothing implemented in
-      this delivery):**
-      - **Never** show We Met immediately after matching or on chat open.
-      - Eligibility only after **≥7 days since the match**.
-      - **Both members** must have a **genuine reciprocal conversation** — match age alone
-        or one-sided messaging is not sufficient. The exact activity threshold
-        **REQUIRES PRODUCT-SPEC CONFIRMATION** — no message count is specified here.
-      - The check-in must be **subtle, optional, non-blocking, and dismissible** — never
-        an intrusive modal interrupting an active conversation.
-      - Date-outcome questions stay **separate**: only after a member explicitly reports
-        meeting the match offline (blueprint pin L1233 — never auto-shown on chat open).
-      - **Privacy:** never expose one member's private response to the other without an
-        approved product rule.
-      - **UI redesign approved as direction only:** rebuild the existing interaction to
-        match Freeborn's current design system / new UI experience — sleek, intentional,
-        modern, consistent. Do not reuse the old banner design (owner also reported its
-        cut-off text and never-closed card). No unrelated UI changes. Implementation is
-        NOT authorised by this record — it waits for the owner's build approval and the
-        product-spec confirmation of the activity threshold.
+- [ ] **WE-MET — IMPLEMENTED AND MERGED (PR #114, 2026-12-04); awaiting owner
+      end-to-end sign-off on the production fit fix (PR #116).**
+      The approved direction below shipped as PR #114 (merged; origin/main `05cc2cc`),
+      superseding the old immediate-on-match banner:
+      - Never on match/chat open; eligibility **≥7 days** + genuine two-way conversation
+        (built: reporter ≥2 and peer ≥4 messages, ≥48h active window — **product-spec
+        confirmation of the activity threshold still open**; no threshold invented).
+      - Subtle, optional, non-blocking, dismissible check-in (session dismissal + 24h gate).
+      - Date-outcome question only after an explicit offline **"Yes, we met"** report
+        (blueprint pin L1233); privacy preserved (own row only, never exposed).
+      - New We-Met API + ephemeral DB verification pipeline (protocol §19) + CI workflow.
+      Evidence: 26/26 two-viewport production walkthrough; clean-start replay 63/63 with
+      RLS assertions (`/home/user/study/db-verification-evidence.txt`); CI green on #114.
+      **Owner-reported defect (2026-12-04):** card rendered full-bleed, cutting corners/
+      border/× on mobile — fixed in **PR #116** (branch `fix/wemmet-card-fit`, `mx-4` inset
+      on all card stages + reply preview; measured left=16/right=vw-16 at six viewports;
+      walkthrough still 26/26; tsc/eslint/build green).
+      **Tick `[x]` with date + evidence when the owner approves PR #116 end-to-end.**
 - [ ] **A.6 Comment-to-like** — built and merged (PR #111) but **not accepted**.
       Confirm with owner what they disagree with before reworking or removing.
 - [ ] **Production UI pass (PR #112)** — commit 79a3704 (we-met banner layout +
@@ -152,8 +148,11 @@ rulings above, and every unfinished item are unchanged by this section.
 
 - **Repo:** `github.com/spencerbby8-gif/freeborn-original` — `main` history:
   084531c (PR #111, A.6) → f1a71d4 (PR #112 merge, owner action) → 5000dc8
-  (this docs pack). CI: verify + isolated-PostgreSQL contracts + CodeQL, all green
-  on both PRs.
+  (docs pack) → 05cc2cc (PR #114, We-Met). Open: PR #116 (`fix/wemmet-card-fit`,
+  We-Met production fit fix). CI: verify + isolated-PostgreSQL contracts + CodeQL,
+  all green on merged PRs; PR #116 ephemeral clean-replay check already green.
+  Proposed next-phase batch roadmap: `docs/product/NEXT-PHASE-BATCH-ROADMAP.md`
+  (PROPOSED — owner approval required per batch).
 - **Hosted Supabase:** project `ihwtpwlszegrjgakqsxx`. On 2026-12-03 three migrations
   were applied with owner override (`hidden_story_authors`, `like_notes`,
   `chat_realtime_fresh_authorization`). On 2026-12-04 the 8-step onboarding schema was
