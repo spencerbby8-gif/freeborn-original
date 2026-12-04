@@ -132,6 +132,9 @@ jobs:
       - name: Prepare disposable application schema
         run: npm run test:prepare-local
 
+      - name: Comment-to-like note contracts (blocking)
+        run: npm run test:likes-note
+
       - name: Member runtime regressions — real handlers, local SQL, fixture auth
         run: npm run test:member-runtime
 

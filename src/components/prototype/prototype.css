@@ -1360,3 +1360,20 @@
 .fb-prototype .system-inbox-count{min-width:24px;border-radius:999px;padding:4px 7px;text-align:center;background:#a9503b;color:#fff;font-size:11px}
 .fb-prototype .system-inbox-intro{display:flex;align-items:center;gap:14px;margin:20px 0;color:var(--muted);font-size:12px;line-height:1.6}
 .fb-prototype .system-inbox-intro svg{flex:none}.fb-prototype .system-notice-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.fb-prototype .system-notice-actions button{padding:10px 12px}
+
+/* --- A.6 comment-to-like: note composer anchors + note display ----------- */
+.fb-prototype .note-anchor-row{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;scrollbar-width:none}
+.fb-prototype .note-anchor-row::-webkit-scrollbar{display:none}
+.fb-prototype .note-anchor{position:relative;flex:0 0 auto;height:56px;min-width:56px;border-radius:14px;border:1px solid #71647855;background:#0b1020;color:var(--ink);font-size:11px;font-weight:650;padding:0 12px;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:border-color .15s ease}
+.fb-prototype .note-anchor:disabled{opacity:.6}
+.fb-prototype .note-anchor.on{border-color:var(--gold);outline:1px solid var(--gold)}
+.fb-prototype .note-anchor-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fb-prototype .note-anchor-check{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.85);background:rgba(10,12,20,.18);z-index:1}
+.fb-prototype .note-anchor-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.fb-prototype .note-count-warn{color:var(--gold)}
+.fb-prototype .like-note{margin-top:6px;padding:8px 10px;border-left:2px solid var(--gold);border-radius:0 10px 10px 0;background:rgba(255,255,255,.04);font-size:11px;line-height:1.55}
+.fb-prototype .like-note-kind{display:block;font-size:9.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--gold);margin-bottom:3px}
+.fb-prototype .like-note-thumbwrap{display:inline-block;margin-right:6px;vertical-align:middle}
+.fb-prototype .like-note-thumb{width:26px;height:26px;border-radius:7px;object-fit:cover;display:block}
+.fb-prototype .like-note-quote{margin:0;color:var(--ink)}
+.fb-prototype .like-note.mine{border-left-color:#71647855;color:var(--muted);background:transparent;padding:4px 0 0}

@@ -57,7 +57,7 @@ const ok = (n,p,d="")=>out.push(`${p?"PASS":"FAIL"} | ${n}${d?" | "+d:""}`);
   await ctx.addInitScript(([k,v])=>localStorage.setItem(k,v), ["sb-ihwtpwlszegrjgakqsxx-auth-token", session]);
   const page = await ctx.newPage();
   // create a match via API (like Mara)
-  await fetch(`${BASE}/api/likes`, { method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`}, body: JSON.stringify({ profileId:"11111111-0000-4000-8000-000000000001", choice:"like" }) });
+  await fetch(`${BASE}/api/likes`, { method:"POST", headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`}, body: JSON.stringify({ profileId:"11111111-0000-4000-8000-000000000001", choice:"like", note:"Your prompt stopped me.", noteKind:"prompt" }) });
   await page.goto(`${BASE}/app/chat`, { waitUntil:"domcontentloaded", timeout:40000 });
   await page.waitForTimeout(2500);
   const matchRow = page.locator("[role='button']").first();
