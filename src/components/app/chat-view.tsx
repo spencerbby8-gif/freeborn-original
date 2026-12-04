@@ -464,25 +464,33 @@ export function Thread({
   useModalFocus(Boolean(sheetFor));
   const [quoteArmedId, setQuoteArmedId] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<{ name: string; text: string } | null>(null);
-  /* Task A.5 — private date-outcome loop ("We met"). Blueprint law: the report
-     is member-initiated, the outcome question appears only after a report,
-     answers are private to the reporter and never shown to the other member. */
+  /* We Met experience (approved prototype f82eb01 — replaces the A.5 bar that
+     rendered on chat open). Blueprint law: the report is member-initiated, the
+     outcome question appears only after a report, answers are private to the
+     reporter and never shown to the other member. The check-in invitation is
+     eligibility-gated SERVER-side (≥7 days since the match and a message from
+     each member — see `thread.weMet` in /api/chat/messages). */
   const [outcome, setOutcome] = useState<{
     wantAgain: boolean | null;
     reportedAt: string;
     canEditUntil: string;
   } | null>(null);
-  const [outcomeStage, setOutcomeStage] = useState<"idle" | "confirm">("idle");
+  /* checkin = the subtle eligibility-gated card; outcome = the private
+     question, reachable ONLY after an explicit "Yes, we met" (or restored
+     from the server when a report was saved without an answer). */
+  const [outcomeStage, setOutcomeStage] = useState<"checkin" | "outcome">("checkin");
   const [outcomeBusy, setOutcomeBusy] = useState(false);
-  /* Owner report 2026-12-03: after saving an answer the big bar must CLOSE,
-     not linger above the composer. The 24h edit law keeps ONE quiet entry
-     point: a slim dismissible row (dismissal sticks for the session), and
-     once the window passes it disappears on its own. */
+  /* Session-only dismissal — the prototype's single dismissed flag: "Not yet",
+     the check-in × and the note's Hide all set it, and nothing We Met renders
+     again this session. Stored under the existing A.5 key so dismissals made
+     before this build still hold. */
   const [outcomeDismissed, setOutcomeDismissed] = useState(false);
-  /* The bar waits for the outcome fetch to settle before rendering anything:
+  /* The card waits for the outcome fetch to settle before rendering anything:
      that way a dismissed note never flashes the invitation for a frame on
      reload, and the answered state never pops in mid-transition. */
   const [outcomeReady, setOutcomeReady] = useState(false);
+  /* Server-computed eligibility; false until the thread payload arrives. */
+  const [weMetEligible, setWeMetEligible] = useState(false);
   useEffect(() => {
     setOutcomeDismissed(window.sessionStorage.getItem(`fb-outcome-dismissed-${match.id}`) === "1");
   }, [match.id]);
@@ -497,7 +505,13 @@ export function Thread({
     }).catch(() => null);
     if (!res || !res.ok) { setOutcomeReady(true); return; } // a private nicety must never add error noise
     const json = await readJsonSafe<{ outcome: { wantAgain: boolean | null; reportedAt: string; canEditUntil: string } | null }>(res);
-    setOutcome(json?.outcome ?? null);
+    const loaded = json?.outcome ?? null;
+    setOutcome(loaded);
+    /* A report saved without an answer is a PENDING QUESTION: restore it
+       straight to the outcome stage (server truth), never back to the
+       check-in. A fresh member stays on the check-in. */
+    if (loaded && loaded.wantAgain === null) setOutcomeStage("outcome");
+    else if (!loaded) setOutcomeStage("checkin");
     setOutcomeReady(true);
   }, [match.id, token]);
   useEffect(() => {
@@ -518,8 +532,14 @@ export function Thread({
         }
         const json = await readJsonSafe<{ outcome: { wantAgain: boolean | null; reportedAt: string; canEditUntil: string } }>(res);
         if (json?.outcome) setOutcome(json.outcome);
-        setOutcomeStage("idle");
-        setToast("Noted privately — only you can see this.");
+        if (wantAgain === null) {
+          /* The explicit report IS the transition: the question card carries
+             its own "Only you can see this" copy — no toast over the privacy
+             line on arrival (prototype behaviour). */
+          setOutcomeStage("outcome");
+        } else {
+          setToast("Saved privately. Never shown to them.");
+        }
       } finally {
         setOutcomeBusy(false);
       }
@@ -636,7 +656,7 @@ export function Thread({
       ? await readJsonSafe<{
           messages?: MessageRow[];
           code?: string;
-          thread?: { canSend: boolean; status?: string; notice?: string | null; reason?: string | null };
+          thread?: { canSend: boolean; status?: string; notice?: string | null; reason?: string | null; weMet?: { eligible?: boolean } };
         }>(res)
       : null;
     // A delayed earlier response must not undo a newer access decision.
@@ -655,6 +675,7 @@ export function Thread({
       setCall(null);
       setShowVoice(false);
       setThreadAccess({ canSend: false, notice: null, reason: "unavailable" });
+      setWeMetEligible(false);
       setThreadUnavailable(true);
       setInitialMessages("ready");
       syncRef.current.failures = 0;
@@ -681,6 +702,7 @@ export function Thread({
     // The thread's writability can change while it is open (the other member ends it, a moderator
     // blocks it), so it is re-read on every fetch rather than remembered from mount time.
     if (json.thread) setThreadAccess({ canSend: !!json.thread.canSend, notice: json.thread.notice ?? null, reason: json.thread.reason ?? null });
+    setWeMetEligible(json.thread?.weMet?.eligible === true);
     syncRef.current.failures = 0;
     const prev = syncRef.current;
     // A thread that SHRANK under us was emptied or severed by the other member (or by a
@@ -1376,87 +1398,142 @@ export function Thread({
 
       {staged.length>0&&<section className="reference-attachment-draft" aria-label="Attachment preview"><header><span className="coral-label">Ready to share · {staged.length}</span><button type="button" onClick={()=>setStaged([])} disabled={uploading}>Clear</button></header><div className="reference-attachment-strip">{staged.map((item,i)=><figure key={item.id}>{item.kind==='file'?<div className="reference-document-preview"><PrototypeIcon name="file"/><span>{item.name}</span></div>:item.kind==='image'?<img src={item.dataUrl} alt={`Staged photo ${i+1}`}/>:<video src={item.dataUrl} muted playsInline/>}<button type="button" aria-label="Remove attachment" disabled={uploading} onClick={()=>setStaged(list=>list.filter(v=>v.id!==item.id))}><PrototypeIcon name="close"/></button></figure>)}</div><p>Add a caption below, then send when you’re ready.</p></section>}
 
-      {/* Task A.5 — private date-outcome loop. Quiet, member-initiated, and
-          invisible to the other member: the invitation never claims or infers
-          that a date happened; it only offers the member the words. Layout law
-          (owner report 2026-12-03): the question wraps in full — never
-          truncated beside its buttons — and a saved answer closes the card. */}
+      {/* We Met experience (approved prototype f82eb01). In-flow card above the
+          composer — never a modal, never on chat open for a fresh, young or
+          one-sided match (eligibility is server-computed: ≥7 days since the
+          match AND a message from each member). Three stages: the subtle
+          check-in → — only after the explicit "Yes, we met" — the private
+          outcome question (blueprint law L1233) → the slim private note with
+          working Change and Hide. Answers persist through the A.5 outcome API
+          (date_outcomes, one private row per reporter) and are never shown to
+          the other member. */}
       {threadAccess?.canSend && outcomeReady && !outcomeDismissed && !(outcome !== null && new Date(outcome.canEditUntil).getTime() <= Date.now()) ? (
-        <div className="mb-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3" aria-label="Date outcome" role="status">
-          {outcome === null && outcomeStage === "idle" ? (
-            <div className="flex items-center gap-3">
-              <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Met in person?</p>
-                <p className="text-[12.5px] leading-relaxed text-[var(--color-mist)]">You can tell Freeborn. It stays private — and it is never shown to them.</p>
-              </div>
-              <Button variant="ghost" size="sm" className="shrink-0" disabled={outcomeBusy} onClick={() => setOutcomeStage("confirm")}>
-                Share privately
-              </Button>
-            </div>
-          ) : outcome === null && outcomeStage === "confirm" ? (
-            <>
-              <div className="flex items-start gap-3">
-                <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Only you can see this.</p>
-                  <p className="mt-0.5 text-[13px] font-semibold leading-snug text-[var(--color-pearl)]">Did the two of you meet in person?</p>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center gap-2 pl-[15px]">
-                <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(null)}>
-                  Yes, we met
-                </Button>
-                <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcomeStage("idle")}>
-                  Not yet
-                </Button>
-              </div>
-            </>
-          ) : outcome !== null && outcome.wantAgain === null ? (
-            <>
-              <div className="flex items-start gap-3">
-                <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Date noted privately.</p>
-                  <p className="mt-0.5 text-[13px] font-semibold leading-snug text-[var(--color-pearl)]">Would you like to be introduced to similar people?</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--color-mist)]">Your answer stays private and is never shown to them.</p>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center gap-2 pl-[15px]">
-                <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(true)}>
-                  Yes
-                </Button>
-                <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(false)}>
-                  No thanks
-                </Button>
-              </div>
-            </>
-          ) : outcome !== null ? (
-            /* Slim, quiet remainder of a saved answer: one line, dismissible,
-               gone for good once the edit window passes. */
-            <div className="flex items-center gap-2.5">
-              <span className="h-5 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
-              <p className="min-w-0 flex-1 text-[12px] font-semibold text-[var(--color-mist)]">
-                Date noted privately{outcome.wantAgain === true ? " — similar introductions on" : " — similar introductions off"}.
-              </p>
-              {new Date(outcome.canEditUntil).getTime() > Date.now() ? (
-                <Button variant="ghost" size="sm" className="shrink-0" disabled={outcomeBusy} onClick={() => setOutcome({ ...outcome, wantAgain: null })}>
-                  Change
-                </Button>
-              ) : null}
-              <button
-                type="button"
-                onClick={dismissOutcome}
-                aria-label="Dismiss date note"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[var(--color-mist)] transition hover:bg-white/[0.12]"
+        outcome !== null && outcome.wantAgain !== null ? (
+          /* Saved (answered) state — slim, quiet, private. */
+          <div
+            className="animate-scale-in mb-2 flex items-center gap-2.5 rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3 pr-10"
+            style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02))" }}
+            role="status"
+            aria-label="Private date note"
+          >
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-gold-300)] shadow-[0_0_10px_rgba(246,215,154,0.7)]" />
+            <p className="min-w-0 flex-1 text-[12px] font-semibold leading-normal text-[var(--color-mist)]">
+              Date noted privately{outcome.wantAgain === true ? " — similar introductions on" : " — similar introductions off"}.
+            </p>
+            {new Date(outcome.canEditUntil).getTime() > Date.now() ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0"
+                disabled={outcomeBusy}
+                onClick={() => {
+                  /* Reopen ONLY the private outcome question (prototype). */
+                  setOutcome({ ...outcome, wantAgain: null });
+                  setOutcomeStage("outcome");
+                }}
               >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-                  <path d="M6 6l12 12M18 6L6 18" />
+                Change
+              </Button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                dismissOutcome();
+                setToast("Private note hidden.");
+              }}
+              aria-label="Hide date note"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[var(--color-mist)] transition hover:bg-white/[0.12] hover:text-[var(--color-pearl)]"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+        ) : outcome !== null && outcome.wantAgain === null && outcomeStage === "outcome" ? (
+          /* Private outcome question — reachable ONLY after an explicit
+             "Yes, we met" report (or restored from one). */
+          <div
+            className="animate-scale-in mb-2 relative rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3.5 pr-10"
+            style={{ background: "radial-gradient(130% 150% at 0% 0%, rgba(233,195,124,0.15), transparent 55%), linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02))" }}
+            role="status"
+            aria-label="Private date outcome"
+          >
+            <button
+              type="button"
+              onClick={() => setOutcomeStage("checkin")}
+              aria-label="Dismiss outcome question"
+              className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-[var(--color-mist)] transition hover:bg-white/[0.12] hover:text-[var(--color-pearl)]"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border border-[var(--color-gold-500)]/30 bg-[var(--color-gold-500)]/10 text-[var(--color-gold-300)]">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <rect x="5" y="10" width="14" height="11" rx="2" />
+                  <path d="M8 10V7a4 4 0 018 0v3" />
                 </svg>
-              </button>
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-[var(--color-gold-300)]">Only you can see this</p>
+                <p className="font-display text-[16.5px] font-normal leading-[1.3] text-[var(--color-pearl)]">Would you like to be introduced to similar people?</p>
+                <p className="mt-1 text-[11.5px] leading-[1.55] text-[var(--color-mist)]">Your answer stays private and is never shown to them.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(true)}>
+                    Yes
+                  </Button>
+                  <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(false)}>
+                    No thanks
+                  </Button>
+                </div>
+              </div>
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : weMetEligible && outcomeStage === "checkin" ? (
+          /* The subtle check-in — the ONLY entry point, and only for an
+             eligible (≥7-day, genuinely two-way) conversation. */
+          <div
+            className="animate-scale-in mb-2 relative rounded-[18px] border border-[var(--color-gold-500)]/30 px-4 py-3.5 pr-10"
+            style={{ background: "radial-gradient(130% 150% at 0% 0%, rgba(233,195,124,0.15), transparent 55%), linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02))" }}
+            role="status"
+            aria-label="We Met check-in"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                dismissOutcome();
+                setToast("Check-in dismissed.");
+              }}
+              aria-label="Dismiss check-in"
+              className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-[var(--color-mist)] transition hover:bg-white/[0.12] hover:text-[var(--color-pearl)]"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border border-[var(--color-gold-500)]/30 bg-[var(--color-gold-500)]/10 text-[var(--color-gold-300)]">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M5 9h12v6a5 5 0 01-5 5h-2a5 5 0 01-5-5V9zM17 10h2a3 3 0 010 6h-2M8 3v3m4-3v3" />
+                </svg>
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-[var(--color-gold-300)]">A private check-in</p>
+                <p className="font-display text-[16.5px] font-normal leading-[1.3] text-[var(--color-pearl)]">Have you met up in person?</p>
+                <p className="mt-1 text-[11.5px] leading-[1.55] text-[var(--color-mist)]">Optional — your answer is private and never shown to them.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(null)}>
+                    Yes, we met
+                  </Button>
+                  <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => { dismissOutcome(); setToast("No report recorded. We won't ask again here."); }}>
+                    Not yet
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null
       ) : null}
 
       {/* Reply / quote preview */}
