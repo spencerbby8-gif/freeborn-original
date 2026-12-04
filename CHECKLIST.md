@@ -1,7 +1,8 @@
 # FREEBORN — BUILD CHECKLIST & AGENT HANDOFF
 
 > Owner-ruled status page. Read this before touching anything.
-> Last updated: 2026-12-04 by the outgoing agent, exactly per owner instruction.
+> Last updated: 2026-12-04 — owner-directed documentation pass: security backlog + new
+> We-Met direction recorded (docs only; no task marked complete; nothing implemented).
 >
 > **STANDING RULE (owner, 2026-12-04): after EVERY task the owner approves end-to-end,
 > update THIS checklist in the same delivery — mark the task `[x]` with the date and
@@ -57,15 +58,28 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ### UNFINISHED — owner-flagged
 
-- [ ] **WE-MET BANNER — UNFINISHED (owner, 2026-12-04).**
-      The owner reports: _"it literally pops up immediately after match and you open the
-      chat screen. **It shouldn't work that way.**"_
-      The banner currently renders as soon as a matched chat opens. Per blueprint law
-      (pin below, L1233) the outcome question may only appear **after the member reports
-      an offline date** — never automatically on chat open.
-      Fix required: nothing renders until there is a member-initiated report path.
-      Also re-do under owner direction: the banner's text was cut off (`truncate` class
-      next to buttons) and, once answered, the card never closed.
+- [ ] **WE-MET — NEW PRODUCT DIRECTION RECORDED, NOT IMPLEMENTED (owner, 2026-12-04).**
+      This supersedes the previous immediate-on-match banner note. The current build still
+      renders We Met as soon as a matched chat opens — that behaviour is rejected and must
+      not ship as-is. **Approved direction (product/design only; nothing implemented in
+      this delivery):**
+      - **Never** show We Met immediately after matching or on chat open.
+      - Eligibility only after **≥7 days since the match**.
+      - **Both members** must have a **genuine reciprocal conversation** — match age alone
+        or one-sided messaging is not sufficient. The exact activity threshold
+        **REQUIRES PRODUCT-SPEC CONFIRMATION** — no message count is specified here.
+      - The check-in must be **subtle, optional, non-blocking, and dismissible** — never
+        an intrusive modal interrupting an active conversation.
+      - Date-outcome questions stay **separate**: only after a member explicitly reports
+        meeting the match offline (blueprint pin L1233 — never auto-shown on chat open).
+      - **Privacy:** never expose one member's private response to the other without an
+        approved product rule.
+      - **UI redesign approved as direction only:** rebuild the existing interaction to
+        match Freeborn's current design system / new UI experience — sleek, intentional,
+        modern, consistent. Do not reuse the old banner design (owner also reported its
+        cut-off text and never-closed card). No unrelated UI changes. Implementation is
+        NOT authorised by this record — it waits for the owner's build approval and the
+        product-spec confirmation of the activity threshold.
 - [ ] **A.6 Comment-to-like** — built and merged (PR #111) but **not accepted**.
       Confirm with owner what they disagree with before reworking or removing.
 - [ ] **Production UI pass (PR #112)** — commit 79a3704 (we-met banner layout +
@@ -81,6 +95,44 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 - [ ] **A.9** — referral unlock.
 - [ ] **A.10** — compatibility card.
 - Deferred by owner: 6-screen redesign (gated on Q6.4), religion/politics consent pass.
+
+---
+
+## Security & reliability backlog (recorded 2026-12-04 — all NOT STARTED / DEFERRED)
+
+Full details for every item — severity, evidence, dependencies, remediation, required
+approval — live in **`docs/security/SECURITY-AND-RELIABILITY-BACKLOG.md`** (added in this
+documentation-only delivery). **Nothing below is started, approved for execution, or
+complete. No box in this section may be ticked without the owner's explicit approval**,
+per the standing rule. Recording this section changes no code, no UI, and no behaviour.
+
+- [ ] **⚠ SB-01 — Credential rotation / historical secret exposure.** Credentials exposed
+      in public git history were reported **still active on 2026-10-27** (not re-tested
+      2026-12-04). **Immediate owner attention** — owner/provider action only; no agent
+      remediation is authorised here.
+- [ ] **⚠ SB-02 — Untracked active Edge Function `bolt-runtime-patch-02f8068f`**
+      (`verify_jwt=false`, not present in the repo, ACTIVE on hosted Supabase as of
+      2026-12-04). **Immediate owner attention** — remove it or import it into the repo
+      after owner review.
+- [ ] **SB-03** — Supabase migration-ledger divergence (62 hosted versions vs 37 repo
+      files) + failing Supabase Preview check. Deferred to the final security-hardening
+      phase; any hosted change needs the owner's per-instance override.
+- [ ] **SB-04** — Server-side auth hardening (password min-length, HIBP, CAPTCHA/Turnstile,
+      owner MFA) — Supabase dashboard actions, deferred.
+- [ ] **SB-05** — `/api/likes` rate limiting + A.7 8-likes/day cap (A.7 stays queued behind
+      the owner's re-baseline rule; "cap likes, never chats").
+- [ ] **SB-06** — FB-15 Edge Function vs "paused" scheduling inconsistency.
+- [ ] **SB-07** — Remaining write-endpoint rate-limit gaps (inventory + design task).
+- [ ] **SB-08** — Live RLS / member-session verification matrix on staging only.
+- [ ] **SB-09** — GitHub–Vercel–Supabase verification control plane (`scripts/verification/`
+      does not exist yet; Protocol §16 sequence).
+- [ ] **SB-10** — Playwright browser-walkthrough & runtime-evidence gaps (baseline now,
+      per-task cadence once the control plane exists).
+
+**Scheduling:** the backlog runs as the **final dedicated security-hardening phase,
+after the remaining product work** — except SB-01/SB-02, which need immediate owner
+attention. The A.5 frontier, the A.6 (PR #111) and PR #112 merged-but-not-accepted
+rulings above, and every unfinished item are unchanged by this section.
 
 ---
 
