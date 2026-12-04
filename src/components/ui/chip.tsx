@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { CheckIcon } from "@/components/icons";
 
 
 /**
@@ -22,9 +23,14 @@ export type ChipProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 export const Chip = forwardRef<HTMLButtonElement, ChipProps>(function Chip(
-  { size = "md", className, children, type = "button", ...rest },
+  { size = "md", className, children, type = "button", leading, ...rest },
   ref
 ) {
+  /* The Freeborn selected picker: a pressed chip shows the check, not just a
+     colour swap (owner report 2026-12-03: tints alone read as hover noise on
+     the gate and filter panels). aria-pressed remains the single source of
+     truth — the icon is presentation of that state, never the state itself. */
+  const pressed = rest["aria-pressed"] === true;
   return (
     <button
       ref={ref}
@@ -32,6 +38,7 @@ export const Chip = forwardRef<HTMLButtonElement, ChipProps>(function Chip(
       className={["fb-chip", size === "sm" ? "fb-chip--sm" : "", className].filter(Boolean).join(" ")}
       {...rest}
     >
+      {leading ?? (pressed ? <CheckIcon size={size === "sm" ? 11 : 13} className="fb-chip-check" /> : null)}
       {children}
     </button>
   );

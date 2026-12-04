@@ -1454,6 +1454,9 @@ textarea.fb-input { min-height: 110px; resize: none; line-height: 1.6; }
   border-color: var(--color-gold-300);
   color: #2b0710;
 }
+.fb-chip-check {
+  flex: 0 0 auto;
+}
 /* Dense multi-select rows (interest grid, filter panel) keep a 32px paint for the same reason
    `.fb-icon-btn--xs` does: the row is the layout, not the finger. The 44px target is restored by
    the positioned ::before above. */

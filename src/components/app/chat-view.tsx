@@ -474,14 +474,31 @@ export function Thread({
   } | null>(null);
   const [outcomeStage, setOutcomeStage] = useState<"idle" | "confirm">("idle");
   const [outcomeBusy, setOutcomeBusy] = useState(false);
+  /* Owner report 2026-12-03: after saving an answer the big bar must CLOSE,
+     not linger above the composer. The 24h edit law keeps ONE quiet entry
+     point: a slim dismissible row (dismissal sticks for the session), and
+     once the window passes it disappears on its own. */
+  const [outcomeDismissed, setOutcomeDismissed] = useState(false);
+  /* The bar waits for the outcome fetch to settle before rendering anything:
+     that way a dismissed note never flashes the invitation for a frame on
+     reload, and the answered state never pops in mid-transition. */
+  const [outcomeReady, setOutcomeReady] = useState(false);
+  useEffect(() => {
+    setOutcomeDismissed(window.sessionStorage.getItem(`fb-outcome-dismissed-${match.id}`) === "1");
+  }, [match.id]);
+  const dismissOutcome = useCallback(() => {
+    window.sessionStorage.setItem(`fb-outcome-dismissed-${match.id}`, "1");
+    setOutcomeDismissed(true);
+  }, [match.id]);
   const loadOutcome = useCallback(async () => {
     const res = await fetch(`/api/matches/outcome?match=${match.id}`, {
       headers: authHeaders(token),
       cache: "no-store",
     }).catch(() => null);
-    if (!res || !res.ok) return; // a private nicety must never add error noise
+    if (!res || !res.ok) { setOutcomeReady(true); return; } // a private nicety must never add error noise
     const json = await readJsonSafe<{ outcome: { wantAgain: boolean | null; reportedAt: string; canEditUntil: string } | null }>(res);
     setOutcome(json?.outcome ?? null);
+    setOutcomeReady(true);
   }, [match.id, token]);
   useEffect(() => {
     void loadOutcome();
@@ -1361,60 +1378,83 @@ export function Thread({
 
       {/* Task A.5 — private date-outcome loop. Quiet, member-initiated, and
           invisible to the other member: the invitation never claims or infers
-          that a date happened; it only offers the member the words. */}
-      {threadAccess?.canSend ? (
-        <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5" aria-label="Date outcome" role="status">
-          <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
+          that a date happened; it only offers the member the words. Layout law
+          (owner report 2026-12-03): the question wraps in full — never
+          truncated beside its buttons — and a saved answer closes the card. */}
+      {threadAccess?.canSend && outcomeReady && !outcomeDismissed && !(outcome !== null && new Date(outcome.canEditUntil).getTime() <= Date.now()) ? (
+        <div className="mb-2 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3" aria-label="Date outcome" role="status">
           {outcome === null && outcomeStage === "idle" ? (
-            <>
+            <div className="flex items-center gap-3">
+              <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Met in person?</p>
-                <p className="truncate text-[12.5px] text-[var(--color-mist)]">You can tell Freeborn. It stays private — and it is never shown to them.</p>
+                <p className="text-[12.5px] leading-relaxed text-[var(--color-mist)]">You can tell Freeborn. It stays private — and it is never shown to them.</p>
               </div>
-              <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcomeStage("confirm")}>
+              <Button variant="ghost" size="sm" className="shrink-0" disabled={outcomeBusy} onClick={() => setOutcomeStage("confirm")}>
                 Share privately
               </Button>
-            </>
+            </div>
           ) : outcome === null && outcomeStage === "confirm" ? (
             <>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Only you can see this.</p>
-                <p className="truncate text-[12.5px] text-[var(--color-mist)]">Did the two of you meet in person?</p>
+              <div className="flex items-start gap-3">
+                <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Only you can see this.</p>
+                  <p className="mt-0.5 text-[13px] font-semibold leading-snug text-[var(--color-pearl)]">Did the two of you meet in person?</p>
+                </div>
               </div>
-              <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(null)}>
-                Yes, we met
-              </Button>
-              <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcomeStage("idle")}>
-                Not yet
-              </Button>
+              <div className="mt-2.5 flex items-center gap-2 pl-[15px]">
+                <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(null)}>
+                  Yes, we met
+                </Button>
+                <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcomeStage("idle")}>
+                  Not yet
+                </Button>
+              </div>
             </>
           ) : outcome !== null && outcome.wantAgain === null ? (
             <>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Date noted privately.</p>
-                <p className="truncate text-[12.5px] text-[var(--color-mist)]">Would you like to be introduced to similar people?</p>
+              <div className="flex items-start gap-3">
+                <span className="h-8 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Date noted privately.</p>
+                  <p className="mt-0.5 text-[13px] font-semibold leading-snug text-[var(--color-pearl)]">Would you like to be introduced to similar people?</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--color-mist)]">Your answer stays private and is never shown to them.</p>
+                </div>
               </div>
-              <Button variant="secondary" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(true)}>
-                Yes
-              </Button>
-              <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(false)}>
-                No thanks
-              </Button>
+              <div className="mt-2.5 flex items-center gap-2 pl-[15px]">
+                <Button variant="brand" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(true)}>
+                  Yes
+                </Button>
+                <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => void reportOutcome(false)}>
+                  No thanks
+                </Button>
+              </div>
             </>
           ) : outcome !== null ? (
-            <>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-black uppercase tracking-wide text-[var(--color-gold-300)]">Date noted privately.</p>
-                <p className="truncate text-[12.5px] text-[var(--color-mist)]">
-                  {outcome.wantAgain === true ? "You asked for similar introductions." : "You declined similar introductions."}
-                </p>
-              </div>
+            /* Slim, quiet remainder of a saved answer: one line, dismissible,
+               gone for good once the edit window passes. */
+            <div className="flex items-center gap-2.5">
+              <span className="h-5 w-[3px] shrink-0 rounded-full bg-[var(--color-gold-500)]" />
+              <p className="min-w-0 flex-1 text-[12px] font-semibold text-[var(--color-mist)]">
+                Date noted privately{outcome.wantAgain === true ? " — similar introductions on" : " — similar introductions off"}.
+              </p>
               {new Date(outcome.canEditUntil).getTime() > Date.now() ? (
-                <Button variant="ghost" size="sm" disabled={outcomeBusy} onClick={() => setOutcome({ ...outcome, wantAgain: null })}>
+                <Button variant="ghost" size="sm" className="shrink-0" disabled={outcomeBusy} onClick={() => setOutcome({ ...outcome, wantAgain: null })}>
                   Change
                 </Button>
               ) : null}
-            </>
+              <button
+                type="button"
+                onClick={dismissOutcome}
+                aria-label="Dismiss date note"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[var(--color-mist)] transition hover:bg-white/[0.12]"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
           ) : null}
         </div>
       ) : null}
