@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { CheckIcon } from "@/components/icons";
 import { StepShell } from "@/components/onboarding/step-shell";
 import {
   PREFERENCE_REGISTRY,
@@ -224,7 +225,7 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus }:
                     disabled={busy || !answered}
                     onClick={() => toggleMustMatch(key)}
                   >
-                    Must match
+                    {isMust ? <CheckIcon size={12} /> : null} Must match
                   </Button>
                 </div>
               </fieldset>
