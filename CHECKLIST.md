@@ -13,11 +13,10 @@ Owner's words (2026-12-04): _"we're still at A.5 cause I don't agree with what y
 
 That means:
 
-- The **A.6 Comment-to-like build** (merged to main via PR #111) and the
-  **production UI pass** (PR #112, branch `fix/production-ui-pass`) are **NOT accepted**.
+- The **A.6 Comment-to-like build** (merged via PR #111) and the **production UI pass**
+  (PR #112, commit 79a3704, merged f1a71d4) are **NOT accepted** as the baseline.
 - They are recorded here only so nobody rebuilds them blindly. **Get the owner's
-  specific disagreements and direction first.** Do not build on top of them and
-  do not merge PR #112 unless the owner says so.
+  specific disagreements and direction first.** Do not build on top of them.
 
 **Next agents start from: A.5 — owner review and direction.**
 
@@ -64,9 +63,11 @@ All four Drive source files were downloaded in full (sizes match Drive's records
       next to buttons) and, once answered, the card never closed.
 - [ ] **A.6 Comment-to-like** — built and merged (PR #111) but **not accepted**.
       Confirm with owner what they disagree with before reworking or removing.
-- [ ] **Production UI pass (PR #112)** — branch `fix/production-ui-pass`, commit 79a3704:
-      we-met banner layout + close-on-answer, ✓ selected-pickers on gate/filter chips.
-      **Open and unmerged — owner rejected the work. Do not merge without owner say-so.**
+- [ ] **Production UI pass (PR #112)** — commit 79a3704 (we-met banner layout +
+      close-on-answer, ✓ selected-pickers on gate/filter chips): **merged to main**
+      (merge commit f1a71d4) — but the owner **rejects the work and pins the project
+      at A.5**. Treat it as an unaccepted baseline: do not build on it without the
+      owner's direction.
 
 ### Not started (queue after owner re-baselines A.5/A.6)
 
@@ -92,8 +93,10 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ## Where things technically stand (so nobody rebuilds blindly)
 
-- **Repo:** `github.com/spencerbby8-gif/freeborn-original` — `main` @ 084531c
-  (merge of PR #111). CI: verify + isolated-PostgreSQL contracts + CodeQL, all green.
+- **Repo:** `github.com/spencerbby8-gif/freeborn-original` — `main` history:
+  084531c (PR #111, A.6) → f1a71d4 (PR #112 merge, owner action) → 5000dc8
+  (this docs pack). CI: verify + isolated-PostgreSQL contracts + CodeQL, all green
+  on both PRs.
 - **Hosted Supabase:** project `ihwtpwlszegrjgakqsxx`. On 2026-12-03 three migrations
   were applied with owner override (`hidden_story_authors`, `like_notes`,
   `chat_realtime_fresh_authorization`). On 2026-12-04 the 8-step onboarding schema was
@@ -114,4 +117,4 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 2. Every claim gets hard evidence (DB rows, screenshots, network captures). No AI sht.
 3. Never damage the UI. Exact Freeborn UI experience, sleek and organized.
 4. Blueprint pins above are law. The we-met banner must never auto-appear on chat open.
-5. Do not merge or build on PR #112 or the A.6 build without the owner's explicit go.
+5. Do not build on the PR #112 changes or the A.6 build without the owner's explicit go.
