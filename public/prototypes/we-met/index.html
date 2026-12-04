@@ -1,0 +1,497 @@
+<!doctype html>
+<!--
+  ============================================================================
+  FREEBORN · WE MET — INTERACTIVE UI PROTOTYPE (fictional demo data)
+  ============================================================================
+  This file is an ISOLATED PROTOTYPE. It is not wired to the Freeborn app:
+  no network calls, no storage, no real member data. All state lives in memory
+  and resets on reload. Eligibility rules below are demo mirrors for the
+  walkthrough only — the production seven-day/reciprocity logic is NOT
+  implemented anywhere in the application by this file.
+
+  Design language mirrored from the live member surfaces
+  (src/components/prototype/prototype.css + src/app/globals.css, captured
+  from main @ c32cec2 on 2026-12-04): --screen #151724, --card #1e1f33,
+  --ink #f4efe7, --muted #8f8ca3, --gold #e9c37c, --cream #f7e6cb,
+  btngrad / bubble-out gradients, Georgia display serif, 73px chat header,
+  19px bubble radii, 44px touch floor, gold focus ring.
+  ============================================================================
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>Freeborn — We Met prototype (fictional demo)</title>
+<style>
+/* ── tokens (mirrored from the live app) ─────────────────────────────────── */
+:root{
+  --page:#050813; --screen:#151724; --card:#1e1f33; --card2:#262743;
+  --line:rgba(244,239,231,.07); --hairline:rgba(244,239,231,.06);
+  --ink:#f4efe7; --muted:#8f8ca3; --faint:#615e74;
+  --gold:#e9c37c; --coral:#d0805f; --rose:#e0685f; --cream:#f7e6cb;
+  --btngrad:linear-gradient(102deg,#f8e7c6 0%,#f4cf9d 42%,#e9a98b 78%,#df93a0 100%);
+  --bubble-out:linear-gradient(160deg,#fbe8cf 0%,#f3cba0 100%);
+  --serif:Georgia,'Times New Roman',ui-serif,serif;
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  min-height:100dvh;background:var(--page);color:var(--ink);font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+/* cinematic backdrop, as in globals.css */
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(ellipse 90% 65% at 15% -10%,rgba(239,94,94,.14),transparent 58%),
+    radial-gradient(ellipse 75% 58% at 92% 8%,rgba(138,110,242,.13),transparent 56%),
+    linear-gradient(180deg,#03050b 0%,#08101d 45%,#121730 100%);
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,textarea{font-family:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── stage: brand rail · phone · prototype controls ──────────────────────── */
+.stage{
+  min-height:100dvh;display:flex;align-items:center;justify-content:center;
+  gap:clamp(1.5rem,4vw,4rem);padding:24px;
+}
+.brand-rail{display:none;max-width:300px}
+@media(min-width:1000px){.brand-rail{display:block}}
+.rail-mark{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.rail-badge{width:38px;height:38px;border-radius:14px;background:var(--btngrad);display:grid;place-items:center;color:#241a10}
+.rail-word{font-family:var(--serif);font-size:23px;color:var(--cream);letter-spacing:.01em}
+.rail-head{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1.16;letter-spacing:-.01em;margin:0}
+.rail-head em{font-style:italic;color:#f2cdb0}
+.rail-sub{color:var(--muted);margin-top:14px;font-size:14px;line-height:1.6}
+.rail-points{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:16px}
+.rail-points li{display:flex;gap:13px;align-items:flex-start;color:var(--muted);font-size:12.5px;line-height:1.5}
+.rail-points b{color:var(--ink);font-weight:600}
+.rail-ic{flex:0 0 38px;width:38px;height:38px;border-radius:12px;background:rgba(233,195,124,.07);border:1px solid rgba(233,195,124,.2);display:grid;place-items:center;color:var(--gold)}
+.rail-foot{margin-top:32px;color:var(--faint);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+
+/* ── phone frame ─────────────────────────────────────────────────────────── */
+.phone-wrap{display:grid;place-items:center}
+.phone{
+  position:relative;width:393px;height:852px;border-radius:52px;overflow:hidden;
+  background:var(--screen);border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 0 0 9px #04050d,0 0 0 10px rgba(255,255,255,.05),0 40px 90px rgba(0,0,0,.72);
+  display:flex;flex-direction:column;
+}
+@media(max-height:940px) and (min-width:461px){.phone{transform:scale(.86)}}
+@media(max-height:820px) and (min-width:461px){.phone{transform:scale(.72)}}
+@media(max-width:460px){
+  .stage{padding:0;gap:0}
+  .phone{width:100vw;height:100dvh;border-radius:0;border:none;box-shadow:none;transform:none!important}
+}
+.screen{flex:1;min-height:0;display:none;flex-direction:column;background:var(--screen)}
+.screen.active{display:flex}
+
+/* ── list screen ─────────────────────────────────────────────────────────── */
+.list-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding-top:18px}
+.list-scroll::-webkit-scrollbar{display:none}
+.sub-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 14px 0}
+.screen-title{font-family:var(--serif);font-weight:400;font-size:31px;line-height:1.13;letter-spacing:-.015em;color:var(--ink);margin:0}
+.head-tools{display:flex;gap:2px}
+.bare-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:var(--ink);transition:background .18s}
+.bare-icon:hover{background:rgba(255,255,255,.06)}
+.search-bar{display:flex;align-items:center;gap:10px;margin:12px 20px 4px;background:var(--card);border:1px solid var(--hairline);border-radius:13px;padding:12px 14px;color:var(--muted)}
+.search-bar svg{width:16px;height:16px;flex:0 0 auto}
+.search-bar input{flex:1;background:none;border:none;outline:none;color:var(--ink);font-size:13px;min-width:0}
+.search-bar input::placeholder{color:var(--faint)}
+.tab-chips{display:flex;gap:6px;padding:12px 20px 6px;flex-wrap:wrap}
+.tab-chip{padding:9px 14px;border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);background:var(--card);border:1px solid var(--hairline);transition:all .2s}
+.tab-chip[aria-pressed="true"]{background:var(--cream);color:#241a10;border-color:transparent}
+.conv-list{padding:6px 0 4px}
+.conv-row{
+  display:flex;align-items:center;gap:13px;width:100%;text-align:left;
+  padding:13px 20px;border-bottom:1px solid var(--hairline);transition:background .18s;
+}
+.conv-row:hover{background:rgba(255,255,255,.03)}
+.avatar{
+  flex:0 0 auto;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;
+  font-family:var(--serif);font-size:19px;color:rgba(255,255,255,.94);position:relative;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);
+}
+.avatar.sm{width:42px;height:42px;font-size:17px}
+.avatar .dot{position:absolute;right:1px;bottom:1px;width:11px;height:11px;border-radius:50%;background:#48d597;border:2.5px solid var(--screen)}
+.conv-meta{flex:1;min-width:0}
+.conv-name{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:650;color:var(--ink)}
+.conv-name .verified{display:inline-flex;color:#4a9ff5}
+.conv-preview{margin-top:2px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-row.unread .conv-preview{color:var(--ink)}
+.conv-side{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.conv-time{font-size:11.5px;color:var(--faint)}
+.unread-badge{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--rose);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.list-empty{padding:52px 30px;text-align:center}
+.list-empty h3{font-family:var(--serif);font-weight:400;font-size:20px;margin:0 0 8px}
+.list-empty p{color:var(--muted);font-size:12.5px;line-height:1.6;margin:0}
+
+/* ── tab bar ─────────────────────────────────────────────────────────────── */
+.tabbar{flex:0 0 auto;display:flex;border-top:1px solid var(--hairline);background:#0c101e;padding:10px 12px 16px}
+.tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--faint);font-size:10px;font-weight:600;letter-spacing:.04em;padding-top:5px;transition:color .2s}
+.tab svg{width:22px;height:22px}
+.tab.active{color:var(--gold)}
+.tab.active::after{content:"";width:22px;height:2.5px;border-radius:2px;background:var(--gold);margin-top:3px}
+.tab-badge{position:absolute;top:-1px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--rose);color:#fff;font-size:9.5px;font-weight:700;display:grid;place-items:center}
+
+/* ── chat header ─────────────────────────────────────────────────────────── */
+.chat-head{flex:0 0 auto;min-height:73px;display:flex;align-items:center;gap:10px;padding:16px 14px 12px;border-bottom:1px solid var(--hairline);background:var(--screen);z-index:10}
+.chat-person{display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;padding:0}
+.chat-id{min-width:0;line-height:1.35}
+.chat-id b{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:650;white-space:nowrap}
+.chat-status{font-size:10px;color:var(--muted);font-weight:600}
+.chat-status.is-active{color:#8fe0ac}
+.pulse-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#48d597;margin-right:4px;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.chat-calls{display:flex;gap:2px;flex-shrink:0}
+
+/* ── peer-view banner (prototype chrome, clearly marked) ─────────────────── */
+.peer-banner{
+  flex:0 0 auto;padding:9px 16px;text-align:center;font-size:10px;font-weight:800;
+  letter-spacing:.16em;text-transform:uppercase;color:var(--gold);
+  background:rgba(233,195,124,.08);border-bottom:1px dashed rgba(233,195,124,.35);
+}
+
+/* ── feed ────────────────────────────────────────────────────────────────── */
+.feed{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:9px;padding:19px 18px 8px;scrollbar-width:none}
+.feed::-webkit-scrollbar{display:none}
+.day{flex-shrink:0;text-align:center;font-size:8.5px;letter-spacing:.3em;color:var(--faint);font-weight:700;text-transform:uppercase;margin:6px 0 2px}
+.msg{flex-shrink:0;display:flex}
+.msg.out{justify-content:flex-end}
+.bubble{
+  max-width:78%;padding:11px 15px;font-size:13px;line-height:1.45;
+  border-radius:19px 19px 19px 6px;background:#24253d;color:#ece8dd;
+  overflow-wrap:break-word;
+}
+.msg.out .bubble{background:var(--bubble-out);color:#2a1a10;border-radius:19px 19px 6px 19px}
+.empty-thread{margin:24px 6px;padding:22px 16px;text-align:center;background:#232336;border:1px solid var(--line);border-radius:20px}
+.empty-thread h2{font-family:var(--serif);font-weight:400;font-size:25px;margin:0 0 10px}
+.empty-thread p{color:var(--muted);font-size:12px;line-height:1.6;margin:0 0 16px}
+.openers{display:flex;flex-direction:column;gap:8px}
+.openers button{background:#303044;border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:12px;font-size:12px;font-weight:500;transition:background .18s}
+.openers button:hover{background:#3a3a52}
+
+/* ── We Met check-in card (NEW design — not the rejected banner) ─────────── */
+.wm-slot{flex:0 0 auto;padding:0 14px 10px}
+.wm-card{
+  position:relative;border-radius:18px;padding:14px 40px 14px 16px;
+  background:
+    radial-gradient(130% 150% at 0% 0%,rgba(233,195,124,.15),transparent 55%),
+    linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
+  border:1px solid rgba(233,195,124,.30);
+  animation:wm-in .55s var(--ease) both;
+}
+@keyframes wm-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.wm-x{position:absolute;top:9px;right:9px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--muted);background:rgba(255,255,255,.06);transition:background .18s,color .18s}
+.wm-x:hover{background:rgba(255,255,255,.13);color:var(--ink)}
+.wm-row{display:flex;gap:12px;align-items:flex-start}
+.wm-ic{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(233,195,124,.12);border:1px solid rgba(233,195,124,.32);color:var(--gold)}
+.wm-body{min-width:0;flex:1}
+.wm-eyebrow{font-size:9.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);margin:1px 0 5px}
+.wm-title{font-family:var(--serif);font-weight:400;font-size:16.5px;line-height:1.3;color:var(--ink);margin:0}
+.wm-sub{font-size:11.5px;line-height:1.55;color:var(--muted);margin:5px 0 0}
+.wm-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.wm-btn{padding:9px 17px;border-radius:999px;font-size:12.5px;font-weight:700;min-height:38px;transition:transform .15s,filter .2s,background .2s}
+.wm-btn:active{transform:scale(.97)}
+.wm-btn.brand{background:var(--btngrad);color:#2a1a10;box-shadow:0 8px 22px -10px rgba(233,195,124,.6)}
+.wm-btn.brand:hover{filter:brightness(1.05)}
+.wm-btn.ghost{border:1px solid rgba(244,239,231,.2);color:var(--ink);background:rgba(255,255,255,.03)}
+.wm-btn.ghost:hover{background:rgba(255,255,255,.07)}
+/* saved, slim state */
+.wm-slim{display:flex;align-items:center;gap:10px;padding:12px 40px 12px 16px}
+.wm-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px rgba(233,195,124,.7)}
+.wm-slim p{flex:1;min-width:0;margin:0;font-size:12px;font-weight:600;color:var(--muted);line-height:1.5}
+.wm-mini{padding:7px 13px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid rgba(244,239,231,.2);color:var(--ink);min-height:32px}
+.wm-mini:hover{background:rgba(255,255,255,.07)}
+
+/* ── composer ────────────────────────────────────────────────────────────── */
+.composer{flex:0 0 auto;position:relative;display:flex;align-items:center;gap:10px;padding:12px 16px 14px;border-top:1px solid var(--hairline);background:var(--screen)}
+.round-btn{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;transition:background .18s,transform .15s}
+.round-btn:active{transform:scale(.94)}
+.plus-btn{background:#24253d;color:#c9c5b8}
+.plus-btn[aria-expanded="true"]{background:rgba(233,195,124,.16);color:var(--gold)}
+.composer textarea{
+  flex:1;min-width:0;min-height:41px;height:41px;max-height:140px;resize:none;
+  background:var(--card);border:1px solid var(--hairline);border-radius:23px;
+  padding:11px 17px;color:var(--ink);font-size:13px;line-height:18px;outline:none;
+  transition:border-color .2s;
+}
+.composer textarea::placeholder{color:var(--faint)}
+.composer textarea:focus{border-color:rgba(233,195,124,.45)}
+.send-btn{background:var(--cream);color:#241a10}
+.send-btn:disabled{background:#24253d;color:#827564;cursor:not-allowed;transform:none}
+.mic-btn{color:#c9c5b8;background:transparent}
+.attach-menu{
+  position:absolute;bottom:56px;left:14px;z-index:40;width:225px;padding:8px;
+  background:#1e1f33;border:1px solid #343449;border-radius:17px;box-shadow:0 15px 40px rgba(0,0,0,.55);
+  animation:wm-in .22s var(--ease) both;
+}
+.attach-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 13px;border-radius:10px;font-size:12.5px;color:var(--ink);text-align:left}
+.attach-menu button:hover{background:rgba(255,255,255,.06)}
+.scrim{position:absolute;inset:0;z-index:30}
+
+/* ── more menu ───────────────────────────────────────────────────────────── */
+.more-wrap{position:relative;flex-shrink:0}
+.more-wrap summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:38px;height:38px;border-radius:50%}
+.more-wrap summary::-webkit-details-marker{display:none}
+.more-wrap summary:hover{background:rgba(255,255,255,.06)}
+.more-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:40;width:215px;padding:8px;background:#1e1f33;border:1px solid #343449;border-radius:17px;box-shadow:0 15px 40px rgba(0,0,0,.55)}
+.more-menu button{display:block;width:100%;padding:13px;text-align:left;font-size:12.5px;border-radius:10px;color:var(--ink)}
+.more-menu button:hover{background:rgba(255,255,255,.06)}
+
+/* ── toast ───────────────────────────────────────────────────────────────── */
+.toast{
+  position:absolute;left:50%;bottom:118px;transform:translate(-50%,14px);z-index:80;
+  background:rgba(30,31,51,.97);border:1px solid rgba(233,195,124,.35);color:#f6ead6;
+  font-size:12px;padding:10px 18px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:84%;
+  text-align:center;line-height:1.45;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ── prototype controls (prototype-only chrome, visually separated) ─────── */
+.proto-panel{
+  color:var(--ink);font-size:12.5px;
+}
+.proto-panel .p-head{
+  display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.16em;
+  text-transform:uppercase;color:#ffd9a8;margin-bottom:12px;
+}
+.proto-panel .p-head::before{content:"";width:8px;height:8px;border-radius:2px;background:repeating-linear-gradient(45deg,#ffd9a8 0 3px,transparent 3px 6px);border:1px solid #ffd9a8}
+.p-box{
+  background:rgba(10,13,24,.72);border:1.5px dashed rgba(255,217,168,.42);
+  border-radius:16px;padding:16px;backdrop-filter:blur(8px);
+}
+.p-label{font-size:9.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin:14px 0 8px}
+.p-label:first-child{margin-top:0}
+.scenario-list{display:grid;gap:7px}
+.scenario-btn{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;
+  border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);
+  color:var(--ink);font-size:12px;line-height:1.4;transition:all .18s;
+}
+.scenario-btn:hover{background:rgba(255,255,255,.07)}
+.scenario-btn[aria-current="true"]{border-color:rgba(233,195,124,.55);background:rgba(233,195,124,.10)}
+.scenario-btn .n{flex:0 0 22px;width:22px;height:22px;border-radius:7px;background:rgba(233,195,124,.14);color:var(--gold);font-size:11px;font-weight:800;display:grid;place-items:center}
+.scenario-btn .t b{display:block;font-weight:700}
+.scenario-btn .t span{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+.p-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03);font-size:12px;font-weight:600}
+.p-toggle .sw{flex:0 0 auto;width:40px;height:23px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid var(--line);position:relative;transition:background .2s}
+.p-toggle .sw::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .22s var(--ease)}
+.p-toggle[aria-pressed="true"] .sw{background:linear-gradient(135deg,#4fb8a7,#6dd3b0)}
+.p-toggle[aria-pressed="true"] .sw::after{transform:translateX(17px)}
+.p-reset{width:100%;padding:11px;border-radius:12px;border:1px solid rgba(224,104,95,.4);background:rgba(224,104,95,.1);color:#ffb4ab;font-size:12px;font-weight:700}
+.p-reset:hover{background:rgba(224,104,95,.2)}
+.meter{display:grid;gap:7px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:12px}
+.meter-row{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;line-height:1.45}
+.meter-row .k{color:var(--muted)}
+.meter-row .v{font-weight:700;text-align:right}
+.v.ok{color:#8fe0ac}.v.no{color:#ff9b86}.v.wait{color:var(--gold)}
+.meter-note{font-size:10.5px;line-height:1.5;color:var(--faint);border-top:1px dashed var(--line);padding-top:8px;margin-top:2px}
+.p-foot{margin-top:12px;font-size:10.5px;line-height:1.55;color:var(--faint)}
+
+/* floating demo button (narrow screens) */
+.proto-fab{
+  position:fixed;left:12px;bottom:84px;z-index:90;display:none;
+  align-items:center;gap:7px;padding:10px 15px;border-radius:999px;
+  background:rgba(10,13,24,.92);border:1.5px dashed rgba(255,217,168,.55);
+  color:#ffd9a8;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  box-shadow:0 10px 30px rgba(0,0,0,.55);
+}
+.proto-sheet{
+  position:fixed;inset:0;z-index:95;display:none;background:rgba(3,5,11,.72);
+  backdrop-filter:blur(4px);overflow-y:auto;padding:20px 14px 40px;
+}
+.proto-sheet.open{display:block}
+.proto-sheet .inner{max-width:430px;margin:0 auto}
+.proto-sheet .close-row{display:flex;justify-content:flex-end;margin-bottom:10px}
+.proto-sheet .close-row button{padding:9px 16px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line);color:var(--ink);font-size:12px;font-weight:700}
+@media(max-width:1159px){
+  .proto-panel.desktop-only{display:none}
+  .proto-fab{display:inline-flex}
+  /* Never float the demo control over product UI: inside a conversation the
+     card/composer own that space; controls stay one Back-tap away on the list. */
+  body[data-screen="thread"] .proto-fab{display:none}
+}
+@media(min-width:1160px){
+  .proto-panel.desktop-only{display:block;width:295px;flex:0 0 295px}
+}
+@media(max-width:1159px) and (min-width:461px){
+  .stage{padding:24px 24px 24px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<div class="stage">
+
+  <!-- ══ brand rail (desktop, as in the live app shell) ══ -->
+  <aside class="brand-rail" aria-hidden="true">
+    <div class="rail-mark">
+      <span class="rail-badge">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 4-2 5-1.5 8.5C11 13 12.5 13 13 15.5c2.5-1.5 3.5-4 3-6.5 2.5 2.5 3.5 5.5 2.5 8.5A6.5 6.5 0 0 1 5.5 16c0-4 3-6.5 4.5-9C11 5.5 11.5 4.5 12 3z"/></svg>
+      </span>
+      <span class="rail-word">Freeborn</span>
+    </div>
+    <h1 class="rail-head">Designed for <em>real<br>connections.</em></h1>
+    <p class="rail-sub">Smart matches, real conversations, meaningful relationships.</p>
+    <ul class="rail-points">
+      <li><span class="rail-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.8v5.4c0 4.6-3 8.4-7 9.8-4-1.4-7-5.2-7-9.8V5.8L12 3z"/></svg></span><span><b>Privacy first.</b><br>Your answers stay private and secure.</span></li>
+      <li><span class="rail-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12c0 4-4 7-9 7a9.6 9.6 0 0 1-4-.8L3 20l1.6-4.2A7.4 7.4 0 0 1 3 12c0-4 4-7 9-7s9 3 9 7z"/></svg></span><span><b>Better conversations.</b><br>Check-ins never interrupt the chat.</span></li>
+      <li><span class="rail-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5L16 8z"/></svg></span><span><b>Intentional matching.</b><br>We focus on what truly matters to you.</span></li>
+    </ul>
+    <p class="rail-foot">We Met prototype · fictional data</p>
+  </aside>
+
+  <!-- ══ phone ══ -->
+  <div class="phone-wrap">
+  <div class="phone" id="phone">
+
+    <!-- ── MESSAGES LIST ── -->
+    <section class="screen active" id="screen-list" aria-label="Messages">
+      <div class="list-scroll">
+        <div class="sub-head">
+          <h2 class="screen-title">Messages</h2>
+          <div class="head-tools">
+            <button class="bare-icon" id="btn-bell" aria-label="Notifications">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9z"/><path d="M10 21a2.2 2.2 0 004 0"/></svg>
+            </button>
+            <button class="bare-icon" id="btn-search" aria-label="Search conversations">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg>
+            </button>
+            <button class="bare-icon" id="btn-manage" aria-label="Manage conversations">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-3.8L14.6 6.6a2 2 0 012.8 2.8L7.8 19 4 20z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <label class="search-bar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg>
+          <input id="conv-search" type="search" placeholder="Search conversations..." aria-label="Search conversations" autocomplete="off">
+        </label>
+
+        <div class="tab-chips" role="group" aria-label="Inbox filter">
+          <button class="tab-chip" data-box="inbox" aria-pressed="true">Inbox</button>
+          <button class="tab-chip" data-box="archived" aria-pressed="false">Archived</button>
+          <button class="tab-chip" data-box="hidden" aria-pressed="false">Hidden</button>
+        </div>
+
+        <div class="conv-list" id="conv-list"><!-- rows injected --></div>
+      </div>
+
+      <nav class="tabbar" aria-label="Main navigation">
+        <button class="tab" data-tab="Discover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.5 5.5L8 16l2.5-5.5L16 8z"/></svg>
+          <span>Discover</span>
+        </button>
+        <button class="tab" data-tab="Likes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-6.8-4.6-9.1-9.5C1.9 7.4 4.6 4.7 7.4 4.7c1.8 0 3.3 1 4.6 2.3 1.3-1.3 2.8-2.3 4.6-2.3 2.8 0 5.5 2.7 4.5 5.8C18.8 15.4 12 20 12 20z"/></svg>
+          <span>Likes</span>
+        </button>
+        <button class="tab active" data-tab="Messages" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10h8M8 13.5h5M21 12c0 4-4 7-9 7a9.6 9.6 0 01-4-.8L3 20l1.6-4.2A7.4 7.4 0 013 12c0-4 4-7 9-7s9 3 9 7z"/></svg>
+          <span>Messages</span>
+          <span class="tab-badge" id="tab-unread">0</span>
+        </button>
+        <button class="tab" data-tab="Profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.6" r="3.3"/><path d="M5.6 20a6.4 6.4 0 0112.8 0"/></svg>
+          <span>Profile</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- ── CHAT THREAD ── -->
+    <section class="screen" id="screen-thread" aria-label="Conversation">
+      <header class="chat-head">
+        <button class="bare-icon" id="btn-back" aria-label="Back to conversations">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button class="chat-person" id="btn-peer-profile" aria-label="View profile">
+          <span class="avatar sm" id="head-avatar">M</span>
+          <span class="chat-id">
+            <b><span id="head-name">Maya</span><span class="verified" id="head-verified" title="Verified member"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.8l2.5 1.9 3.1-.3 1.2 2.9 2.9 1.2-.3 3.1 1.9 2.5-1.9 2.5.3 3.1-2.9 1.2-1.2 2.9-3.1-.3L12 22.2l-2.5-1.9-3.1.3-1.2-2.9-2.9-1.2.3-3.1L.7 12l1.9-2.5-.3-3.1 2.9-1.2 1.2-2.9 3.1.3L12 1.8z"/><path d="M8.2 12.2l2.4 2.4 4.8-5" stroke="#151724" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span></b>
+            <span class="chat-status" id="head-status">Freeborn member</span>
+          </span>
+        </button>
+        <div class="chat-calls">
+          <button class="bare-icon" id="btn-voice" aria-label="Voice call">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H4a1 1 0 00-1 1c0 9.4 7.6 17 17 17a1 1 0 001-1v-3l-5-2-2 2a15 15 0 01-7-7l2-2z"/></svg>
+          </button>
+          <button class="bare-icon" id="btn-video" aria-label="Video call">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg>
+          </button>
+          <details class="more-wrap" id="more-wrap">
+            <summary aria-label="Conversation options" role="button">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+            </summary>
+            <div class="more-menu">
+              <button id="menu-profile">View profile &amp; safety</button>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <div class="peer-banner" id="peer-banner" hidden>Peer view — your private answers never appear here</div>
+
+      <div class="feed" id="feed"><!-- messages injected --></div>
+
+      <!-- We Met zone: check-in → outcome → saved (never a modal) -->
+      <div class="wm-slot" id="wm-slot" hidden></div>
+
+      <div class="composer">
+        <div style="position:relative;flex-shrink:0">
+          <button class="round-btn plus-btn" id="btn-attach" aria-label="Attach photos, videos or documents" aria-expanded="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <div class="attach-menu" id="attach-menu" role="menu" hidden>
+            <button role="menuitem" data-scope="Photo from gallery"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.4" r="3.4"/></svg>Photo from gallery</button>
+            <button role="menuitem" data-scope="Video from gallery"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg>Video from gallery</button>
+            <button role="menuitem" data-scope="Share a document"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Share a document</button>
+          </div>
+        </div>
+        <textarea id="composer-input" rows="1" placeholder="Write something thoughtful..." aria-label="Message"></textarea>
+        <button class="round-btn mic-btn" id="btn-mic" aria-label="Record a voice note">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3m-4 0h8"/></svg>
+        </button>
+        <button class="round-btn send-btn" id="btn-send" aria-label="Send message" disabled>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h14M13 6.5l5.5 5.5-5.5 5.5"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  </div>
+
+  <!-- ══ prototype controls (desktop column) ══ -->
+  <aside class="proto-panel desktop-only" aria-label="Prototype controls">
+    <div class="p-head">Prototype controls · fictional data</div>
+    <div class="p-box" id="panel-box"><!-- injected (shared with sheet) --></div>
+  </aside>
+
+</div>
+
+<!-- floating access on narrow screens -->
+<button class="proto-fab" id="proto-fab" aria-expanded="false">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
+  Demo
+</button>
+<div class="proto-sheet" id="proto-sheet" role="dialog" aria-label="Prototype controls">
+  <div class="inner">
+    <div class="close-row"><button id="sheet-close">Close</button></div>
+    <div class="p-head" style="color:#ffd9a8;font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:12px">Prototype controls · fictional data</div>
+    <div class="p-box" id="sheet-box"></div>
+  </div>
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>

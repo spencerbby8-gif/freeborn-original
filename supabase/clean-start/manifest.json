@@ -12,10 +12,10 @@
     "supabase/migrations/20261102090100_fb15_retention_scheduling.sql"
   ],
   "expected": {
-    "steps": 62,
+    "steps": 63,
     "publicTables": 58,
     "publicColumns": 550,
-    "publicIndexes": 155,
+    "publicIndexes": 156,
     "publicChecks": 119
   },
   "steps": [
@@ -324,6 +324,12 @@
       "name": "message_requests",
       "path": "db/migrations/2026-11-16-message-requests.sql",
       "sha256": "3895c769e2e8a9b9713c74e561c0668e9f8380314e4639e9edad38ccf860aacc"
+    },
+    {
+      "version": "20261116000001",
+      "name": "message_requests_grant_contract",
+      "path": "supabase/clean-start/compat/20261116000001_message_requests_grant_contract.sql",
+      "sha256": "3fdefb961a67d431fce73c444bd03283700f1f5d025b677c124356110c4d1b0f"
     },
     {
       "version": "20261105000800",

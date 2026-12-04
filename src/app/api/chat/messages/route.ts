@@ -160,6 +160,19 @@ export async function GET(request: Request) {
         status: effectiveStatus,
         reason: send.allow ? null : send.reason,
         notice: send.allow ? null : severedMessage(effectiveStatus),
+        /* We Met check-in eligibility (approved prototype f82eb01): the
+           invitation may exist only for a match at least 7 days old whose
+           conversation has messages from BOTH members. Participation here is
+           verifiable — at least one message from each side — and nothing more:
+           any stronger reciprocity threshold (message counts, reply depth) is a
+           product decision, not an engineering one, and is deliberately NOT
+           invented in this payload. */
+        weMet: {
+          eligible:
+            Date.now() - match.createdAt.getTime() >= 7 * 24 * 60 * 60 * 1000 &&
+            rows.some((r) => r.senderId === match.userA) &&
+            rows.some((r) => r.senderId === match.userB),
+        },
       };
     })(),
     messages: rows.map((m) => ({

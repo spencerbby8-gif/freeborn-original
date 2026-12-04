@@ -1,0 +1,54 @@
+# Ephemeral database verification — runs on every pull request.
+#
+# Replays the reviewed clean-start manifest from scratch on an empty
+# PostgreSQL 17 service container (no Docker-in-Docker, no Supabase plan
+# requirements), enforces the catalog/security contract, and executes the
+# RLS & GRANT assertion suite (scripts/db/rls-assert.mjs) covering
+# anon / authenticated / service_role / freeborn_runtime contexts.
+#
+# See FREEBORN-WEB-APP-VERIFICATION-AND-WIRING-PROTOCOL (1).md §19.
+
+name: db-verification
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ephemeral-replay:
+    name: clean replay + RLS assertions (ephemeral Postgres 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Static migration validation (hashes, order, exclusions)
+        run: npm run check:migrations
+
+      - name: Ephemeral replay + catalog contract + RLS/GRANT assertions
+        env:
+          # Defaults in scripts/db/local-replay.mjs already target this
+          # service container (127.0.0.1:5432, postgres/postgres).
+          FREEBORN_LOCAL_DB_NAME: freeborn_verify
+        run: node scripts/db/local-replay.mjs
