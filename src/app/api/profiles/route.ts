@@ -135,7 +135,6 @@ async function readDiscovery(request: Request) {
           interests: userProfiles.interests,
           relationshipGoals: userProfiles.relationshipGoals,
           city: userProfiles.city,
-          region: userProfiles.region,
         })
         .from(userProfiles)
         .where(eq(userProfiles.id, viewerId))
@@ -147,7 +146,6 @@ async function readDiscovery(request: Request) {
         viewerGoals = viewerRow.relationshipGoals ?? [];
         viewerVerified = viewerRow.isVerified;
         viewerProfileCity = viewerRow.city ?? "";
-        viewerProfileRegion = viewerRow.region ?? "";
       }
       const blocks = await db
         .select({ blockerId: blockedUsers.blockerId, blockedId: blockedUsers.blockedId })
@@ -363,14 +361,15 @@ async function readDiscovery(request: Request) {
     fromLat=savedOrigin?.latitude??NaN;fromLng=savedOrigin?.longitude??NaN;
   }
   const haveOrigin=Number.isFinite(fromLat)&&Number.isFinite(fromLng);
-  /* B1 — privacy-preserving place origin. A manual-city member stores city/region
-     and NO coordinates, so a capped search must run on place names instead of
-     failing the whole deck for the viewer or hiding every place-only member.
-     Coordinates stay untouched: nothing is geocoded and no precision is invented. */
+  /* B1 — privacy-preserving place origin. A manual-city member stores a city
+     and NO coordinates, so a capped search must run on the city name instead
+     of failing the whole deck for the viewer or hiding every place-only
+     member. Coarse granularity is CITY only (owner ruling): a region never
+     stands in for a distance reading. Coordinates stay untouched: nothing is
+     geocoded and no precision is invented. */
   const normPlace=(v?:string|null)=>(v??"").trim().toLowerCase();
   const viewerCity=normPlace(savedOrigin?.city)||normPlace(viewerProfileCity);
-  const viewerRegion=normPlace(savedOrigin?.region)||normPlace(viewerProfileRegion);
-  const havePlace=viewerCity!==""||viewerRegion!=="";
+  const havePlace=viewerCity!=="";
   if(Number.isFinite(distance)&&!haveOrigin&&!havePlace&&!facetsOnly)return Response.json({profiles:[],locationRequired:true,error:"A distance filter needs your location. Add your city location in onboarding or choose Anywhere."});
 
   /* Who has asked for a mixer. At most one city per member, written only when
@@ -672,18 +671,19 @@ async function readDiscovery(request: Request) {
       distanceKm = Math.round(haversineKm(fromLat, fromLng, loc.latitude, loc.longitude));
       if (Number.isFinite(distance) && distanceKm > distance) continue;
     } else if (Number.isFinite(distance)) {
-      /* B1 — city/region fallback when a haversine fix is impossible (either
-         side is place-only). Same city, or same region, keeps the member
-         visible at place granularity; distanceKm stays null because coarse
-         data never invents a kilometre reading. The strict rules around it
-         are unchanged: hideDistance still excludes the card from a capped
-         search, and a place-only member with no city/region overlap still
+      /* B1 — city fallback when a haversine fix is impossible (either side
+         is place-only). Same city keeps the member visible at city
+         granularity; distanceKm stays null because coarse data never
+         invents a kilometre reading. Same region deliberately does NOT pass
+         a finite cap (owner ruling): region-wide exposure would bypass the
+         distance the member actually selected, and no preference exists that
+         explicitly opts into region-wide matching. The strict rules around
+         it are unchanged: hideDistance still excludes the card from a capped
+         search, and a place-only member whose city does not match still
          fails the cap. */
       const candidateCity = normPlace(loc?.city) || normPlace(row.city);
-      const candidateRegion = normPlace(loc?.region) || normPlace(row.region);
       const sameCity = viewerCity !== "" && candidateCity !== "" && viewerCity === candidateCity;
-      const sameRegion = viewerRegion !== "" && candidateRegion !== "" && viewerRegion === candidateRegion;
-      if (!sameCity && !sameRegion) continue;
+      if (!sameCity) continue;
     }
 
     const prompts = Array.isArray(row.promptAnswers)
