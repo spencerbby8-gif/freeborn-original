@@ -49,10 +49,8 @@ export function DiscoverScreen(){
   /* A.6 comment-to-like: initiating like/spark intents open the note composer;
      pass and say-hello are untouched. */
   const [noteFor,setNoteFor]=useState<{profile:DeckProfile;intent:'like'|'superlike'}|null>(null);
-  /* A.7: locally spent slots since the last deck fetch, so the caption ticks
-     down immediately after a sent note; any reload re-syncs from the server. */
-  const [quotaSpent,setQuotaSpent]=useState(0);
-  useEffect(()=>{setQuotaSpent(0);},[resource.data]);
+  /* A.7: the caption renders the server's authoritative remaining count from
+     likesQuota only — no local optimistic subtraction (B11 ruling). */
   async function copyInvite(){try{await navigator.clipboard.writeText(window.location.origin+'/');setInviteCopied(true);}catch{/* clipboard unavailable */}}
   const current=resource.data?.profiles[index];
   const scrollRef=useRef<HTMLDivElement>(null);
@@ -65,7 +63,7 @@ export function DiscoverScreen(){
   async function sendNotedLike(p:DeckProfile,intent:'like'|'superlike',note:string,noteKind:'photo'|'prompt'|'bio',notePhotoIndex:number|null){
     if(busy)return;memberTapFeedback();setBusy(true);setError(null);setNotice(null);
     try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:p.id,choice:intent,note,noteKind,notePhotoIndex:notePhotoIndex??undefined});
-      setNoteFor(null);setIndex(i=>i+1);setQuotaSpent(n=>n+1);
+      setNoteFor(null);setIndex(i=>i+1);
       if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${p.name} can chat in Messages.`});
       else setNotice(intent==='superlike'?'Spark sent with your note.':'Like sent with your note.');
     }catch(e){setError(e instanceof Error?e.message:'Could not send your like.');}
@@ -74,7 +72,7 @@ export function DiscoverScreen(){
   function sayHello(){if(current&&!busy)router.push(draftChatHref(current.id));}
   /* A.7 caption: honest remaining quota for the server's UTC day. */
   const quota=resource.data?.likesQuota??null;
-  const quotaLeft=quota?Math.max(0,quota.remaining-quotaSpent):null;
+  const quotaLeft=quota?quota.remaining:null;
   async function reset(){setBusy(true);setError(null);try{await memberRequest('/api/likes',{action:'reset-passes'});await resource.reload();setIndex(0);}catch(e){setError(e instanceof Error?e.message:'Could not reset the deck.');}finally{setBusy(false);}}
   return <section className="screen active" aria-label="Discover"><div className="scroll discover-scroll" ref={scrollRef}><div className="disc-head"><span className="eyebrow"><Button unstyled className="discovery-location-button" aria-label={location.busy?'Finding your area…':location.fix?'Refresh my location':'Find people in my area'} title="Use your location · heading follows your device’s local time" disabled={location.busy} onClick={()=>{saveFilters({...filterState,distance:filterState.distance<500?filterState.distance:40});location.request();}}>{discoveryHeading(location.fix?.city??null,Boolean(location.fix)&&Boolean(location.now),location.now??new Date(0))}</Button></span><NotificationLink icon="heart"/></div><h1 className="display disc-headline">Someone you’ll<br/>remember.</h1>
     <div className="intent-chips" aria-label="Current member’s profile details">{profileChips(current).map((label,i)=><span key={`${current?.id}-${i}`} className={`chip ${i===0?'chip-rose':'chip-rose-dim'}`}>{label}</span>)}<DiscoveryFilterButton/></div>

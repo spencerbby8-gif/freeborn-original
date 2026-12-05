@@ -595,6 +595,21 @@ async function readDiscovery(request: Request) {
     }
   }
 
+  /* A.7: the deck shows today's honest remaining quota (server UTC day).
+     One primary-key lookup; no effect on ranking or deck contents. It runs
+     before every deck-shaped response — including the hard-empty one — so the
+     caption always has the authoritative count to render (B11). */
+  const [quotaRow] = await db
+    .select({ consumed: dailyLikeUsage.consumed })
+    .from(dailyLikeUsage)
+    .where(
+      and(
+        eq(dailyLikeUsage.memberId, viewer.id),
+        eq(dailyLikeUsage.usageDate, utcDay())
+      )
+    )
+    .limit(1);
+
   /* Ruling H3: zero candidates satisfy all non-negotiables => dedicated empty
      state. The deck stays empty and no filter is ever relaxed; the notice copy
      is fixed (approved) and the UI attaches its invite/share CTA to the flag. */
@@ -602,6 +617,7 @@ async function readDiscovery(request: Request) {
     return Response.json({
       profiles: [],
       facets,
+      likesQuota: likesQuotaPayload(quotaRow?.consumed ?? 0),
       hardEmpty: true,
       hardEmptyNotice:
         "Nobody nearby matches all your non-negotiables yet. New members join every day — invite someone who does.",
@@ -742,18 +758,6 @@ async function readDiscovery(request: Request) {
   if (widening) {
     out.sort((a, b) => (matchedByCandidate.get(b.id) ?? 0) - (matchedByCandidate.get(a.id) ?? 0));
   }
-  /* A.7: the deck shows today's honest remaining quota (server UTC day).
-     One primary-key lookup; no effect on ranking or deck contents. */
-  const [quotaRow] = await db
-    .select({ consumed: dailyLikeUsage.consumed })
-    .from(dailyLikeUsage)
-    .where(
-      and(
-        eq(dailyLikeUsage.memberId, viewer.id),
-        eq(dailyLikeUsage.usageDate, utcDay())
-      )
-    )
-    .limit(1);
   return Response.json({
     profiles: out,
     ...(needsOnboardingGate ? { needsOnboardingGate: true } : {}),
