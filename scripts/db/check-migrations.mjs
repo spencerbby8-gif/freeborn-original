@@ -12,11 +12,12 @@ const failures = [];
 const check = (condition, message) => { if (!condition) failures.push(message); };
 
 check(manifest.schemaVersion === 1, "unsupported clean-start manifest schema");
-// 63 includes the additive hidden-story, fresh Realtime authorization,
-// mutual-filter vault, four-category filter, date-outcome and like-note changes,
-// plus the message_requests grant-contract fix. Move this pin only together
-// with a manifest step; the pin exists to catch silent drift.
-check(manifest.steps.length === 63, `expected 63 replay steps, found ${manifest.steps.length}`);
+// 64 includes the additive hidden-story, fresh Realtime authorization,
+// mutual-filter vault, four-category filter, date-outcome, like-note and
+// daily-like-quota changes, plus the message_requests grant-contract fix.
+// Move this pin only together with a manifest step; the pin exists to catch
+// silent drift.
+check(manifest.steps.length === 64, `expected 64 replay steps, found ${manifest.steps.length}`);
 check(manifest.expected.steps === manifest.steps.length, "expected replay-step count must match manifest");
 check(new Set(manifest.steps.map((step) => step.version)).size === manifest.steps.length, "duplicate replay versions");
 check(new Set(manifest.steps.map((step) => step.name)).size === manifest.steps.length, "duplicate replay names");

@@ -237,6 +237,22 @@ try {
     state.user = { id: me, email: me + '@fixture.test' };
   });
 
+  await check('Fresh SUPERLIKE without a note is refused with needsComment (the spark follows the same law)', async () => {
+    const r = await R.likes.POST(req('/api/likes', { profileId: stranger, choice: 'superlike' }));
+    assert.equal(r.status, 400);
+    assert.equal((await r.json()).needsComment, true);
+    assert.equal((await client.query('select * from user_swipes where liker_id=$1 and liked_id=$2', [me, stranger])).rows.length, 0);
+  });
+
+  await check('Fresh SUPERLIKE with a note persists with action=superlike', async () => {
+    const r = await R.likes.POST(req('/api/likes', { profileId: stranger, choice: 'superlike', note: 'That honest bio — tell me more.', noteKind: 'bio' }));
+    assert.equal(r.status, 200);
+    const row = (await client.query('select action,note,note_kind from user_swipes where liker_id=$1 and liked_id=$2', [me, stranger])).rows[0];
+    assert.equal(row.action, 'superlike');
+    assert.equal(row.note, 'That honest bio — tell me more.');
+    assert.equal(row.note_kind, 'bio');
+  });
+
   console.log(`LIKES-NOTE CONTRACTS: PASS ${n}/${n}`);
 } catch (e) {
   console.error(`LIKES-NOTE CONTRACTS: FAIL at check ${n + 1}:`, e && e.message ? e.message : e);

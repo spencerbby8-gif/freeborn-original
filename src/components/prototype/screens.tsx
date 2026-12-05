@@ -40,7 +40,7 @@ export function DiscoverScreen(){
   const lat=location.fix?.lat,lng=location.fix?.lng;
   const query=useMemo(()=>{const params=sessionFilters?buildProfileParams(sessionFilters,lat!=null&&lng!=null?{lat,lng}:null):new URLSearchParams();if(lat!=null&&lng!=null){params.set("lat",String(lat));params.set("lng",String(lng));}return `?${params.toString()}`;},[sessionFilters,lat,lng]);
   useEffect(()=>{queueMicrotask(()=>setIndex(0));},[query]);
-  const router=useRouter();const resource=useMemberResource<{profiles:DeckProfile[];locationRequired?:boolean;error?:string;widened?:boolean;widenedNotice?:string;hardEmpty?:boolean;hardEmptyNotice?:string;needsOnboardingGate?:boolean}>(`/api/profiles${query}`);
+  const router=useRouter();const resource=useMemberResource<{profiles:DeckProfile[];locationRequired?:boolean;error?:string;widened?:boolean;widenedNotice?:string;hardEmpty?:boolean;hardEmptyNotice?:string;needsOnboardingGate?:boolean;likesQuota?:{limit:number;remaining:number;resetsAt:string}}>(`/api/profiles${query}`);
  /* Onboarding Non-Negotiables Gate: the server flags members with zero
     non-negotiables who never explicitly skipped — the deck is unreachable by
     URL until they finish /onboarding?gate=1 (ruling 2026-11-29). */
@@ -49,6 +49,10 @@ export function DiscoverScreen(){
   /* A.6 comment-to-like: initiating like/spark intents open the note composer;
      pass and say-hello are untouched. */
   const [noteFor,setNoteFor]=useState<{profile:DeckProfile;intent:'like'|'superlike'}|null>(null);
+  /* A.7: locally spent slots since the last deck fetch, so the caption ticks
+     down immediately after a sent note; any reload re-syncs from the server. */
+  const [quotaSpent,setQuotaSpent]=useState(0);
+  useEffect(()=>{setQuotaSpent(0);},[resource.data]);
   async function copyInvite(){try{await navigator.clipboard.writeText(window.location.origin+'/');setInviteCopied(true);}catch{/* clipboard unavailable */}}
   const current=resource.data?.profiles[index];
   const scrollRef=useRef<HTMLDivElement>(null);
@@ -61,18 +65,21 @@ export function DiscoverScreen(){
   async function sendNotedLike(p:DeckProfile,intent:'like'|'superlike',note:string,noteKind:'photo'|'prompt'|'bio',notePhotoIndex:number|null){
     if(busy)return;memberTapFeedback();setBusy(true);setError(null);setNotice(null);
     try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:p.id,choice:intent,note,noteKind,notePhotoIndex:notePhotoIndex??undefined});
-      setNoteFor(null);setIndex(i=>i+1);
+      setNoteFor(null);setIndex(i=>i+1);setQuotaSpent(n=>n+1);
       if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${p.name} can chat in Messages.`});
       else setNotice(intent==='superlike'?'Spark sent with your note.':'Like sent with your note.');
     }catch(e){setError(e instanceof Error?e.message:'Could not send your like.');}
     finally{setBusy(false);}
   }
   function sayHello(){if(current&&!busy)router.push(draftChatHref(current.id));}
+  /* A.7 caption: honest remaining quota for the server's UTC day. */
+  const quota=resource.data?.likesQuota??null;
+  const quotaLeft=quota?Math.max(0,quota.remaining-quotaSpent):null;
   async function reset(){setBusy(true);setError(null);try{await memberRequest('/api/likes',{action:'reset-passes'});await resource.reload();setIndex(0);}catch(e){setError(e instanceof Error?e.message:'Could not reset the deck.');}finally{setBusy(false);}}
   return <section className="screen active" aria-label="Discover"><div className="scroll discover-scroll" ref={scrollRef}><div className="disc-head"><span className="eyebrow"><Button unstyled className="discovery-location-button" aria-label={location.busy?'Finding your area…':location.fix?'Refresh my location':'Find people in my area'} title="Use your location · heading follows your device’s local time" disabled={location.busy} onClick={()=>{saveFilters({...filterState,distance:filterState.distance<500?filterState.distance:40});location.request();}}>{discoveryHeading(location.fix?.city??null,Boolean(location.fix)&&Boolean(location.now),location.now??new Date(0))}</Button></span><NotificationLink icon="heart"/></div><h1 className="display disc-headline">Someone you’ll<br/>remember.</h1>
     <div className="intent-chips" aria-label="Current member’s profile details">{profileChips(current).map((label,i)=><span key={`${current?.id}-${i}`} className={`chip ${i===0?'chip-rose':'chip-rose-dim'}`}>{label}</span>)}<DiscoveryFilterButton/></div>
     <ScreenError message={location.error}/>
-    <ScreenError message={error??resource.error??resource.data?.error??null} retry={resource.error?()=>void resource.reload():undefined}/>{notice&&<p className="discover-feedback" role="status">{notice}</p>}
+    <ScreenError message={error??resource.error??resource.data?.error??null} retry={resource.error?()=>void resource.reload():undefined}/>{notice&&<p className="discover-feedback" role="status">{notice}</p>}{quota&&quotaLeft!==null&&<p className="discover-quota" role="status">{quotaLeft>0?`${quotaLeft} of ${quota.limit} likes left today`:`0 of ${quota.limit} likes today — resets at midnight UTC`}</p>}
     {resource.data?.widenedNotice&&<p role="status" className="inline-block rounded-full border border-[var(--color-ember-500)]/30 bg-[var(--color-ember-500)]/[0.08] px-3 py-1 text-[12px] font-bold text-[var(--color-ember-300)]">{resource.data.widenedNotice}</p>}
     <div className="deck">{resource.loading?<Loading/>:resource.error||resource.data?.error?null:current?<DiscoveryCard key={current.id} profile={current} busy={busy} onOpen={()=>setDetail(current.id)} onChoice={swipe} onHello={sayHello} onLikeIntent={(intent)=>{setError(null);setNotice(null);setNoteFor({profile:current,intent});}}/>:resource.data?.hardEmpty?<div className="deck-empty"><PrototypeIcon name="discover"/><h3>Nobody nearby matches all your non-negotiables yet.</h3><p>New members join every day — invite someone who does.</p><div className="empty-actions"><Button unstyled className="btn-grad sm" onClick={()=>void copyInvite()} disabled={inviteCopied}>{inviteCopied?"Link copied":"Invite someone"}</Button><Link href="/app/preferences" className="btn-ghost">Adjust preferences</Link></div></div>:<div className="deck-empty"><PrototypeIcon name="discover"/><h3>{resource.data?.locationRequired?"Add a location to search nearby.":"You’ve met everyone for now."}</h3><p>{resource.data?.locationRequired?"Set your location or choose Anywhere in discovery filters.":<>A little pause can lead to something good.<br/>Try again soon, or widen your world.</>}</p><div className="empty-actions"><Button unstyled className="btn-grad sm" onClick={()=>void reset()} disabled={busy}>Reset deck</Button><Link href="/app/preferences" className="btn-ghost">Widen preferences</Link></div></div>}</div>
 
