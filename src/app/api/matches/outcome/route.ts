@@ -1,10 +1,11 @@
 import { and, eq, or } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { dateOutcomes, matches } from "@/db/schema";
+import { dateOutcomes, matches, messages } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { isUuid } from "@/lib/uuid";
+import { wemmetEligible } from "@/lib/wemmet-eligibility";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 async function loadOwnMatch(matchId: string, memberId: string) {
   const [match] = await db
-    .select({ id: matches.id, userA: matches.userA, userB: matches.userB, status: matches.status })
+    .select({ id: matches.id, userA: matches.userA, userB: matches.userB, status: matches.status, createdAt: matches.createdAt })
     .from(matches)
     .where(and(eq(matches.id, matchId), or(eq(matches.userA, memberId), eq(matches.userB, memberId))))
     .limit(1);
@@ -113,6 +114,26 @@ export async function POST(request: Request) {
       .limit(1);
 
     if (!existing) {
+      /* First-report gate — the SAME rule as the check-in card, enforced
+         server-side so no client (stale bundle or direct API call) can create
+         a report on an ineligible match: ≥7 days since the match AND a
+         message from EACH member (src/lib/wemmet-eligibility.ts). A We Met
+         prompt must never appear immediately after a match or merely because
+         someone opens chat. Existing reports keep their 24h edit path —
+         eligibility is checked only when a row is first created. */
+      const senders = await tx
+        .select({ senderId: messages.senderId })
+        .from(messages)
+        .where(eq(messages.matchId, match));
+      if (
+        !wemmetEligible({
+          matchCreatedAt: own.createdAt,
+          userA: own.userA,
+          userB: own.userB,
+          messageSenderIds: senders.map((s) => s.senderId),
+        })
+      )
+        return { ineligible: true as const };
       const [inserted] = await tx
         .insert(dateOutcomes)
         .values({ matchId: match, reporterId: member.id, met: true, wantAgain: wantAgain ?? null })
@@ -130,6 +151,16 @@ export async function POST(request: Request) {
     return { row: updated, edited: true };
   });
 
+  if ("ineligible" in result) {
+    return Response.json(
+      {
+        error:
+          "We Met opens at least 7 days after matching, once you've both sent a message.",
+        code: "not_eligible",
+      },
+      { status: 409 }
+    );
+  }
   if ("expired" in result) {
     return Response.json(
       { error: "This report can no longer be changed." },
