@@ -118,6 +118,8 @@ async function readDiscovery(request: Request) {
   let viewerValues: string[] = [];
   let viewerInterests: string[] = [];
   let viewerGoals: string[] = [];
+  let viewerProfileCity = "";
+  let viewerProfileRegion = "";
   const hiddenIds = new Set<string>();
   /* The viewer is already resolved above, so the personalisation block runs
      unconditionally. It used to be gated on the presence of a Bearer header,
@@ -132,6 +134,8 @@ async function readDiscovery(request: Request) {
           values: userProfiles.values,
           interests: userProfiles.interests,
           relationshipGoals: userProfiles.relationshipGoals,
+          city: userProfiles.city,
+          region: userProfiles.region,
         })
         .from(userProfiles)
         .where(eq(userProfiles.id, viewerId))
@@ -142,6 +146,8 @@ async function readDiscovery(request: Request) {
         viewerInterests = viewerRow.interests ?? [];
         viewerGoals = viewerRow.relationshipGoals ?? [];
         viewerVerified = viewerRow.isVerified;
+        viewerProfileCity = viewerRow.city ?? "";
+        viewerProfileRegion = viewerRow.region ?? "";
       }
       const blocks = await db
         .select({ blockerId: blockedUsers.blockerId, blockedId: blockedUsers.blockedId })
@@ -357,7 +363,15 @@ async function readDiscovery(request: Request) {
     fromLat=savedOrigin?.latitude??NaN;fromLng=savedOrigin?.longitude??NaN;
   }
   const haveOrigin=Number.isFinite(fromLat)&&Number.isFinite(fromLng);
-  if(Number.isFinite(distance)&&!haveOrigin&&!facetsOnly)return Response.json({profiles:[],locationRequired:true,error:"A distance filter needs your location. Add your city location in onboarding or choose Anywhere."});
+  /* B1 — privacy-preserving place origin. A manual-city member stores city/region
+     and NO coordinates, so a capped search must run on place names instead of
+     failing the whole deck for the viewer or hiding every place-only member.
+     Coordinates stay untouched: nothing is geocoded and no precision is invented. */
+  const normPlace=(v?:string|null)=>(v??"").trim().toLowerCase();
+  const viewerCity=normPlace(savedOrigin?.city)||normPlace(viewerProfileCity);
+  const viewerRegion=normPlace(savedOrigin?.region)||normPlace(viewerProfileRegion);
+  const havePlace=viewerCity!==""||viewerRegion!=="";
+  if(Number.isFinite(distance)&&!haveOrigin&&!havePlace&&!facetsOnly)return Response.json({profiles:[],locationRequired:true,error:"A distance filter needs your location. Add your city location in onboarding or choose Anywhere."});
 
   /* Who has asked for a mixer. At most one city per member, written only when
      they ask, so this is a stated intention and can be filtered and counted
@@ -658,7 +672,18 @@ async function readDiscovery(request: Request) {
       distanceKm = Math.round(haversineKm(fromLat, fromLng, loc.latitude, loc.longitude));
       if (Number.isFinite(distance) && distanceKm > distance) continue;
     } else if (Number.isFinite(distance)) {
-      continue; // tight distance filter + unknown location -> hide
+      /* B1 — city/region fallback when a haversine fix is impossible (either
+         side is place-only). Same city, or same region, keeps the member
+         visible at place granularity; distanceKm stays null because coarse
+         data never invents a kilometre reading. The strict rules around it
+         are unchanged: hideDistance still excludes the card from a capped
+         search, and a place-only member with no city/region overlap still
+         fails the cap. */
+      const candidateCity = normPlace(loc?.city) || normPlace(row.city);
+      const candidateRegion = normPlace(loc?.region) || normPlace(row.region);
+      const sameCity = viewerCity !== "" && candidateCity !== "" && viewerCity === candidateCity;
+      const sameRegion = viewerRegion !== "" && candidateRegion !== "" && viewerRegion === candidateRegion;
+      if (!sameCity && !sameRegion) continue;
     }
 
     const prompts = Array.isArray(row.promptAnswers)
