@@ -9,6 +9,7 @@ import { rejectCrossOrigin } from "@/lib/request-guard";
 import { isBlockedPair } from "@/lib/conversation-access";
 import { scheduleChatNotice } from "@/lib/chat-notify";
 import { isUuid } from "@/lib/uuid";
+import { wemmetEligible } from "@/lib/wemmet-eligibility";
 
 async function ownsMatch(
   matchId: string,
@@ -160,18 +161,17 @@ export async function GET(request: Request) {
         status: effectiveStatus,
         reason: send.allow ? null : send.reason,
         notice: send.allow ? null : severedMessage(effectiveStatus),
-        /* We Met check-in eligibility (approved prototype f82eb01): the
-           invitation may exist only for a match at least 7 days old whose
-           conversation has messages from BOTH members. Participation here is
-           verifiable — at least one message from each side — and nothing more:
-           any stronger reciprocity threshold (message counts, reply depth) is a
-           product decision, not an engineering one, and is deliberately NOT
-           invented in this payload. */
+        /* We Met check-in eligibility — see src/lib/wemmet-eligibility.ts.
+           The ONE approved rule (≥7 days since the match + a message from
+           EACH member), shared with the first-report gate in
+           /api/matches/outcome so the two gates cannot drift. */
         weMet: {
-          eligible:
-            Date.now() - match.createdAt.getTime() >= 7 * 24 * 60 * 60 * 1000 &&
-            rows.some((r) => r.senderId === match.userA) &&
-            rows.some((r) => r.senderId === match.userB),
+          eligible: wemmetEligible({
+            matchCreatedAt: match.createdAt,
+            userA: match.userA,
+            userB: match.userB,
+            messageSenderIds: rows.map((r) => r.senderId),
+          }),
         },
       };
     })(),

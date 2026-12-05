@@ -13,6 +13,10 @@
 //      consumption, no public serialization — collection only in this task)
 //   i. ensureProfileRow concurrency law: concurrent first probes stay 200 and
 //      share one row (the duplicate-key 500 found by the walkthrough rig)
+//   j. first-report eligibility gate (shared wemmetEligible rule): a fresh
+//      match (<7 days) and a one-sided conversation are refused 409 with zero
+//      writes; an eligible match inserts; an EXISTING report keeps its 24h
+//      edit path regardless of eligibility
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
@@ -20,12 +24,16 @@ import { getTableName } from 'drizzle-orm';
 import { pathToFileURL } from 'node:url';
 import { rmSync } from 'node:fs';
 
-const S = { user: { id: 'viewer', email: 'qa@example.test' }, match: null, outcomeRow: null, inserts: [], updates: [], lockCalls: 0 };
+const S = { user: { id: 'viewer', email: 'qa@example.test' }, match: null, outcomeRow: null, messageSenders: [], inserts: [], updates: [], lockCalls: 0 };
 globalThis.__outcome = S;
 
 const HOUR = 3600000, DAY = 24 * HOUR;
-const MATCH = { id: '11111111-1111-4111-8111-111111111111', userA: 'viewer', userB: '22222222-2222-4222-8222-222222222222', status: 'active' };
-const OTHERS = { id: '33333333-3333-4333-8333-333333333333', userA: '22222222-2222-4222-8222-222222222222', userB: '44444444-4444-4444-8444-444444444444', status: 'active' };
+/* Default fixture is ELIGIBLE: match ≥7 days old with a message from each
+   member — the state in which a first report may be created. j1/j2 flip the
+   two ingredients to prove each half of the gate. */
+const MATCH = { id: '11111111-1111-4111-8111-111111111111', userA: 'viewer', userB: '22222222-2222-4222-8222-222222222222', status: 'active', createdAt: new Date(Date.now() - 8 * DAY) };
+const OTHERS = { id: '33333333-3333-4333-8333-333333333333', userA: '22222222-2222-4222-8222-222222222222', userB: '44444444-4444-4444-8444-444444444444', status: 'active', createdAt: new Date(Date.now() - 8 * DAY) };
+S.messageSenders = [{ senderId: MATCH.userA }, { senderId: MATCH.userB }];
 
 const selectQueue = () => ({
   from(table) {
@@ -36,7 +44,9 @@ const selectQueue = () => ({
   for() { return this; },
   limit() { return this; },
   then(ok, bad) {
-    const rows = this.table === 'matches' ? (S.match ? [S.match] : []) : S.outcomeRow ? [S.outcomeRow] : [];
+    const rows = this.table === 'matches' ? (S.match ? [S.match] : [])
+      : this.table === 'messages' ? S.messageSenders
+      : S.outcomeRow ? [S.outcomeRow] : [];
     return Promise.resolve(rows).then(ok, bad);
   },
 });
@@ -218,6 +228,82 @@ S2: {
 await check('i3. the state route actually calls the fixed ensureProfileRow', async () => {
   const src = readFileSync('src/app/api/onboarding/state/route.ts', 'utf8');
   assert.ok(src.includes('ensureProfileRow'), 'state route must initialize through the fixed helper');
+});
+
+// --- j. first-report eligibility gate (shared wemmetEligible rule) ---------
+await check('j1. a FIRST report on a fresh match (<7 days) is refused 409 with zero writes', async () => {
+  S.match = { ...MATCH, createdAt: new Date() };           // matched moments ago
+  S.messageSenders = [{ senderId: MATCH.userA }, { senderId: MATCH.userB }];
+  S.outcomeRow = null; S.inserts = []; S.updates = [];
+  try {
+    const r = await post({ match: MATCH.id });
+    assert.equal(r.status, 409, 'fresh match must never accept a first report');
+    const b = await r.json();
+    assert.equal(b.code, 'not_eligible');
+    assert.ok(b.error.includes('7 days'), 'the refusal must state the real rule');
+    assert.equal(S.inserts.length, 0, 'no row may be created');
+    assert.equal(S.updates.length, 0, 'no row may be updated');
+  } finally {
+    S.match = MATCH;
+    S.messageSenders = [{ senderId: MATCH.userA }, { senderId: MATCH.userB }];
+    S.inserts = []; S.updates = [];
+  }
+});
+await check('j2. a FIRST report on a one-sided conversation (only one member ever spoke) is refused 409 with zero writes', async () => {
+  S.match = { ...MATCH, createdAt: new Date(Date.now() - 8 * DAY) }; // old enough…
+  S.messageSenders = [{ senderId: MATCH.userB }];                     // …but one-sided
+  S.outcomeRow = null; S.inserts = []; S.updates = [];
+  try {
+    const r = await post({ match: MATCH.id });
+    assert.equal(r.status, 409, 'one-sided conversation must never accept a first report');
+    const b = await r.json();
+    assert.equal(b.code, 'not_eligible');
+    assert.equal(S.inserts.length, 0, 'no row may be created');
+  } finally {
+    S.match = MATCH;
+    S.messageSenders = [{ senderId: MATCH.userA }, { senderId: MATCH.userB }];
+    S.inserts = []; S.updates = [];
+  }
+});
+await check('j3. a FIRST report on an eligible match (≥7 days + both members spoke) still inserts', async () => {
+  S.match = { ...MATCH, createdAt: new Date(Date.now() - 8 * DAY) };
+  S.messageSenders = [{ senderId: MATCH.userA }, { senderId: MATCH.userB }];
+  S.outcomeRow = null; S.inserts = [];
+  try {
+    const r = await post({ match: MATCH.id });
+    assert.equal(r.status, 200);
+    assert.equal(S.inserts.length, 1, 'exactly one first report is stored');
+    assert.equal(S.inserts[0].met, true);
+  } finally {
+    S.match = MATCH;
+    S.inserts = [];
+  }
+});
+await check('j4. an EXISTING report keeps its 24h edit path even if eligibility would now fail (fresh match + one-sided)', async () => {
+  S.match = { ...MATCH, createdAt: new Date() };            // would fail the gate…
+  S.messageSenders = [{ senderId: MATCH.userB }];           // …but the row already exists
+  S.outcomeRow = { id: '55555555-5555-4555-8555-555555555555', matchId: MATCH.id, reporterId: 'viewer', met: true, wantAgain: null, reportedAt: new Date(Date.now() - 2 * HOUR), updatedAt: new Date(Date.now() - 2 * HOUR) };
+  S.updates = [];
+  try {
+    const r = await post({ match: MATCH.id, wantAgain: true });
+    assert.equal(r.status, 200, 'edits of an existing report must never be re-gated');
+    const b = await r.json();
+    assert.equal(b.outcome.wantAgain, true);
+    assert.equal(b.outcome.edited, true);
+    assert.equal(S.updates.length, 1);
+  } finally {
+    S.match = MATCH;
+    S.messageSenders = [{ senderId: MATCH.userA }, { senderId: MATCH.userB }];
+    S.outcomeRow = null; S.updates = [];
+  }
+});
+await check('j5. source law: both gates import the ONE shared wemmetEligible helper; the outcome route hardcodes no rule', async () => {
+  const outcomeSrc = readFileSync('src/app/api/matches/outcome/route.ts', 'utf8');
+  const chatSrc = readFileSync('src/app/api/chat/messages/route.ts', 'utf8');
+  assert.ok(outcomeSrc.includes('wemmetEligible('), 'outcome route must call the shared helper');
+  assert.ok(chatSrc.includes('wemmetEligible('), 'thread route must call the shared helper');
+  assert.ok(!/\d+\s*\*\s*24\s*\*\s*60\s*\*\s*60/.test(outcomeSrc), 'the outcome route must not hardcode an age threshold');
+  assert.ok(readFileSync('src/lib/wemmet-eligibility.ts', 'utf8').includes('WEMMET_MIN_MATCH_AGE_MS'), 'the7-day rule lives only in the helper');
 });
 
 console.log(`PASS ${n} production date-outcome + concurrency checks with substituted adapters. No hosted RLS or SQL acceptance claim.`);
