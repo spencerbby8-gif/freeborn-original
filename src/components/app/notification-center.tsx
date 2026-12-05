@@ -70,6 +70,8 @@ export function NotificationCenter({ pathname, suppressPrompts=false }: { pathna
       alerts: pathname?.startsWith("/app/notifications") ? 0 : undefined,
       // Chat counts are server-owned message read state, not tab-visit state.
       likes: pathname?.startsWith("/app/likes") ? 0 : undefined,
+      // The Likes tab hosts the Mutual matches section too.
+      matches: pathname?.startsWith("/app/likes") ? 0 : undefined,
     };
     window.dispatchEvent(new CustomEvent("freeborn:viewing", { detail }));
     window.dispatchEvent(new Event("freeborn:feed-refresh"));
@@ -178,6 +180,7 @@ export function NotificationCenter({ pathname, suppressPrompts=false }: { pathna
             alerts: state.alerts + systemUnread,
             chat: chatUnread + systemUnread,
             likes: state.likes,
+            matches: state.matches,
           }}));
         }
       } catch {

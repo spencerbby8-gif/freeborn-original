@@ -20,6 +20,9 @@ check('Opening the feed acknowledges feed events',()=>assert.equal(viewed.alerts
 check('Opening feed never mutates private message read state',()=>assert.equal(msg.unread,true));
 check('Acknowledged feed stays read after navigation',()=>assert.equal(reconcileFeed(items,viewed.receipts,'/app',true).alerts,0));
 check('Likes acknowledges likes, not messages',()=>{const r=reconcileFeed(items,empty(),'/app/likes',true);assert.equal(r.alerts,1);assert.equal(r.likes,0)});
+const matchEvt={id:'match-abc',type:'match',at:'2026-11-21T10:00:00Z'};
+check('New-match events count for the Likes tab dot',()=>{const r=reconcileFeed([like,matchEvt],empty(),'/app',true);assert.equal(r.likes,1);assert.equal(r.matches,1)});
+check('Standing in Likes acknowledges likes AND matches, not messages',()=>{const r=reconcileFeed([like,matchEvt,msg],empty(),'/app/likes',true);assert.equal(r.likes,0);assert.equal(r.matches,0);assert.equal(r.alerts,1)});
 check('A disappeared event stops counting',()=>assert.equal(reconcileFeed([],second.receipts,'/app',false).alerts,0));
 check('Event revision includes its timestamp',()=>assert.notEqual(feedEventKey(msg),feedEventKey(next)));
 const store=new Map();globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};

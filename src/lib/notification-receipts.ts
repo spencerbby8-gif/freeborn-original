@@ -34,7 +34,9 @@ export function reconcileFeed(items: FeedEvent[], previous: FeedReceipts, pathna
     const key = feedEventKey(item);
     delivered.add(key);
     messageKeys(item).forEach(messageKey => delivered.add(messageKey));
-    if (pathname.startsWith("/app/notifications") || (pathname.startsWith("/app/likes") && item.type === "like")) read.add(key);
+    // The Likes screen hosts both "Liked you" and the Mutual matches section,
+    // so standing in it acknowledges likes AND new-match events.
+    if (pathname.startsWith("/app/notifications") || (pathname.startsWith("/app/likes") && (item.type === "like" || item.type === "match"))) read.add(key);
   }
   // Keep current snapshot keys ahead of older per-message keys when pruning.
   // This prevents a large unchanged unread backlog from replaying every poll.
@@ -45,6 +47,7 @@ export function reconcileFeed(items: FeedEvent[], previous: FeedReceipts, pathna
     fresh: initial ? [] : fresh,
     alerts: pending.length,
     likes: pending.filter(item => item.type === "like").length,
+    matches: pending.filter(item => item.type === "match").length,
     receipts: { delivered: [...delivered].slice(-MAX), read: [...read].slice(-MAX) },
   };
 }
