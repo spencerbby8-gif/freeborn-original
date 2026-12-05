@@ -12,7 +12,7 @@
     "supabase/migrations/20261102090100_fb15_retention_scheduling.sql"
   ],
   "expected": {
-    "steps": 64,
+    "steps": 65,
     "publicTables": 59,
     "publicColumns": 553,
     "publicIndexes": 157,
@@ -402,6 +402,12 @@
       "name": "20261207000000_daily_like_quota",
       "path": "supabase/migrations/20261207000000_daily_like_quota.sql",
       "sha256": "6db3c9d603d6c19c3f9db33d4c3f69b7accb7b85cf62425340901ccbc7519aa4"
+    },
+    {
+      "version": "20261208000000",
+      "name": "20261208000000_four_category_member_write_grants",
+      "path": "supabase/migrations/20261208000000_four_category_member_write_grants.sql",
+      "sha256": "12387a583fdba37506b5bc7d23678a8ef358ffc2df5c479a5e06de3e65d89c4c"
     }
   ]
 }
