@@ -1757,6 +1757,11 @@ export function ChatView({initialMatchId}:{initialMatchId?:string}={}) {
   const [dismissedDeepLink,setDismissedDeepLink]=useState(false);
   const openMatch=selectedMatch??(!dismissedDeepLink&&initialMatchId?matches.find(m=>m.id===initialMatchId)??null:null);
   const [openProfileId, setOpenProfileId] = useState<string | null>(null);
+  /* c4: a ?member=<id> deep link opens that member's profile sheet on load. */
+  useEffect(() => {
+    const member = new URLSearchParams(window.location.search).get("member");
+    if (member) setOpenProfileId(member);
+  }, []);
   const [token, setToken] = useState<string | null>(null);
   /* Message requests (owner addendum 2026-11-15): pending asks in both
      directions, so the Messages screen is where they are answered. */
