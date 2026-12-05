@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PhotoImage } from "@/components/ui/photo-image";
 import { useModalFocus } from "./modal-focus";
@@ -64,6 +64,32 @@ export function LikeNoteComposer({
 
   const [anchor, setAnchor] = useState<Anchor | null>(anchors[0] ?? null);
   const [text, setText] = useState("");
+  /* Open straight into the note field — the anchor is already preselected, so
+     the keyboard appears immediately on mobile (approved polish2026-12-04).
+     rAF lands after useModalFocus's setTimeout(0) first-control focus, so the
+     field keeps focus while the tab trap still covers it. */
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    /* Chain through a macrotask + rAF so this focus lands AFTER
+       useModalFocus's setTimeout(0) first-control focus (the anchor radios
+       precede the field in DOM order); the tab trap then still covers it. */
+    let raf = 0;
+    const timer = window.setTimeout(() => {
+      raf = requestAnimationFrame(() => fieldRef.current?.focus({ preventScroll: true }));
+    }, 0);
+    return () => { window.clearTimeout(timer); cancelAnimationFrame(raf); };
+  }, []);
+  /* Fade the clipped edge of the anchor row only when more anchors scroll. */
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowOverflow, setRowOverflow] = useState(false);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const measure = () => setRowOverflow(row.scrollWidth > row.clientWidth + 1);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [anchors.length]);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -90,7 +116,7 @@ export function LikeNoteComposer({
   return (
     <div className="new-sheet-shade">
       <div
-        className="new-sheet"
+        className={`new-sheet${intent === "superlike" ? " spark" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={intent === "superlike" ? "Add words to your spark" : `Send a note to ${name}`}
@@ -105,7 +131,8 @@ export function LikeNoteComposer({
         {anchors.length > 0 ? (
           <>
             <p className="coral-label">What stood out</p>
-            <div className="note-anchor-row" role="radiogroup" aria-label="What the note is about">
+            <div className="note-anchor-clip" data-overflow={rowOverflow ? "true" : undefined}>
+            <div className="note-anchor-row" role="radiogroup" aria-label="What the note is about" ref={rowRef}>
               {anchors.map((a) => {
                 const on = anchor !== null && anchorKey(anchor) === anchorKey(a);
                 const label =
@@ -138,6 +165,7 @@ export function LikeNoteComposer({
                 );
               })}
             </div>
+            </div>
           </>
         ) : null}
 
@@ -151,9 +179,10 @@ export function LikeNoteComposer({
             placeholder={placeholder}
             aria-describedby="note-count"
             disabled={busy}
+            ref={fieldRef}
           />
         </label>
-        <p id="note-count" className={`new-inline-note ${trimmed.length > NOTE_MAX - 40 ? "note-count-warn" : ""}`}>
+        <p id="note-count" className={`note-count ${trimmed.length > NOTE_MAX - 40 ? "note-count-warn" : ""}`}>
           {trimmed.length}/{NOTE_MAX}
         </p>
 

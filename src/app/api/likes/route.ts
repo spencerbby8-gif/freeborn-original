@@ -17,6 +17,8 @@ import {
 import { getMember, getLocalProfile } from "@/lib/app-auth";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { isUuid } from "@/lib/uuid";
+import { dailyLikeUsage } from "@/db/schema";
+import { DAILY_LIKE_LIMIT, nextUtcMidnightIso, utcDay } from "@/lib/daily-like-quota";
 
 /* --- A.6 comment-to-like ------------------------------------------------- */
 
@@ -337,6 +339,25 @@ async function recordChoice(request: Request) {
        surface actually showed. Like-backs and re-likes stay one-tap; a note
        travels only when actually sent. */
     if (choice !== "pass" && !backSwipe && !existing && !noteState) return { needsComment: true as const };
+    /* A.7 daily likes cap (owner rulings 2026-12-04): only a FRESH initiating
+       positive swipe consumes a slot — like-backs, matched re-likes and passes
+       never reach this branch. The ledger is increment-only per (member, UTC
+       day): undo/unlike delete swipe rows but never refund a slot, so an
+       undo -> re-like cycle only consumes another one. The upsert runs inside
+       this same transaction with `where consumed < 8`, so concurrent requests
+       serialize on the ledger row and can never push the day past 8. */
+    if (choice !== "pass" && !backSwipe && !existing) {
+      const [quotaRow] = await tx
+        .insert(dailyLikeUsage)
+        .values({ memberId: member.id, usageDate: utcDay(), consumed: 1 })
+        .onConflictDoUpdate({
+          target: [dailyLikeUsage.memberId, dailyLikeUsage.usageDate],
+          set: { consumed: sql`${dailyLikeUsage.consumed} + 1` },
+          where: sql`${dailyLikeUsage.consumed} < ${DAILY_LIKE_LIMIT}`,
+        })
+        .returning({ consumed: dailyLikeUsage.consumed });
+      if (!quotaRow) return { quotaExhausted: true as const };
+    }
     /* The note columns are always written with the swipe: a comment-less
        re-like CLEARS a previous note (stale notes never outlive their
        author's intent), and a pass clears too. The DB pairing CHECKs hold
@@ -366,6 +387,12 @@ async function recordChoice(request: Request) {
     return {likes:count,matched:true,matchId:winner.id,newlyMatched:false};
   });
   if ('blocked' in result) return Response.json({error:'Not available.'},{status:403});
+  if ('quotaExhausted' in result) return Response.json({
+    error: `You've used all ${DAILY_LIKE_LIMIT} likes for today. Your next like opens at midnight UTC.`,
+    limit: DAILY_LIKE_LIMIT,
+    remaining: 0,
+    resetsAt: nextUtcMidnightIso(),
+  }, { status: 429 });
   if ('needsComment' in result) return Response.json({error:'Add a short note to send a like — pick the photo, prompt, or something from their profile that stood out.',needsComment:true},{status:400});
   if ('ended' in result) return Response.json({error:'This conversation has ended.',endedPreviously: true},{status:409});
   if ('incomingGone' in result) return Response.json({error:'This like is no longer available. No message was sent.'},{status:409});

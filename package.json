@@ -59,7 +59,8 @@
     "test:notification-migration": "node scripts/settings-audit/migration.mjs",
     "test:settings-prepare": "node scripts/settings-audit/prepare.mjs",
     "test:date-outcome": "node scripts/prototype/date-outcome-contracts.mjs",
-    "test:likes-note": "node scripts/prototype/likes-note-contracts.mjs"
+    "test:likes-note": "node scripts/prototype/likes-note-contracts.mjs",
+    "test:likes-cap": "node scripts/prototype/likes-cap-contracts.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.0",

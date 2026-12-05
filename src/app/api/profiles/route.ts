@@ -1,7 +1,8 @@
 import { withMemberApiErrors } from "@/lib/member-api-errors";
 import { and, eq, getTableColumns, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, discoveryPreferences, eventInterests, matches, profilePhotos, userPrivateLocations, userPrivateSettings, userProfiles, userSwipes } from "@/db/schema";
+import { blockedUsers, dailyLikeUsage, discoveryPreferences, eventInterests, matches, profilePhotos, userPrivateLocations, userPrivateSettings, userProfiles, userSwipes } from "@/db/schema";
+import { likesQuotaPayload, utcDay } from "@/lib/daily-like-quota";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { suppressedUserIds } from "@/lib/identity-resolve";
 import { getMember } from "@/lib/app-auth";
@@ -716,9 +717,22 @@ async function readDiscovery(request: Request) {
   if (widening) {
     out.sort((a, b) => (matchedByCandidate.get(b.id) ?? 0) - (matchedByCandidate.get(a.id) ?? 0));
   }
+  /* A.7: the deck shows today's honest remaining quota (server UTC day).
+     One primary-key lookup; no effect on ranking or deck contents. */
+  const [quotaRow] = await db
+    .select({ consumed: dailyLikeUsage.consumed })
+    .from(dailyLikeUsage)
+    .where(
+      and(
+        eq(dailyLikeUsage.memberId, viewer.id),
+        eq(dailyLikeUsage.usageDate, utcDay())
+      )
+    )
+    .limit(1);
   return Response.json({
     profiles: out,
     ...(needsOnboardingGate ? { needsOnboardingGate: true } : {}),
+    likesQuota: likesQuotaPayload(quotaRow?.consumed ?? 0),
     facets,
     ...(widening
       ? {

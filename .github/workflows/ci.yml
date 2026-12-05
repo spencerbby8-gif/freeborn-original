@@ -135,6 +135,9 @@ jobs:
       - name: Comment-to-like note contracts (blocking)
         run: npm run test:likes-note
 
+      - name: Daily likes cap contracts (blocking)
+        run: npm run test:likes-cap
+
       - name: Member runtime regressions — real handlers, local SQL, fixture auth
         run: npm run test:member-runtime
 

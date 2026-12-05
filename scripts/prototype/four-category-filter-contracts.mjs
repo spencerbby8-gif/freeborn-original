@@ -57,7 +57,7 @@ async function get(params = '', prefs = {}) {
   S.queue = [
     [{ isVerified:true, vaccinationStatus:'vaccinated', values:[], interests:[], relationshipGoals:[] }],
     [], [], [{ ...BASE_PREFS, ...prefs }],
-    mkRows(), [], [], [], [], PHOTOS, [], [],
+    mkRows(), [], [], [], [], PHOTOS, [], [], [],
   ];
   const r = await profiles.GET(new Request('http://local.test/api/profiles' + params));
   return { status: r.status, ...(await r.json()) };

@@ -1497,3 +1497,28 @@ export const dateOutcomes = pgTable(
     check("date_outcomes_reporter_window_check", sql`${t.reportedAt} <= ${t.updatedAt}`),
   ]
 );
+
+/* --- public.daily_like_usage ---------------------------------------------- */
+
+/**
+ * A.7 daily likes quota ledger (owner rulings 2026-12-04): one row per member
+ * per UTC day, INCREMENT-ONLY. The API bumps it inside the swipe transaction
+ * (`ON CONFLICT ... WHERE consumed < 8`), so concurrent likes cannot exceed
+ * 8 and undo/unlike — which only delete swipe rows — never refunds a slot.
+ * Chats/messages never touch this table.
+ */
+export const dailyLikeUsage = pgTable(
+  "daily_like_usage",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => userProfiles.id, { onDelete: "cascade" }),
+    /** UTC calendar day, YYYY-MM-DD (string mode, like birth_date). */
+    usageDate: date("usage_date", { mode: "string" }).notNull(),
+    consumed: integer("consumed").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.memberId, t.usageDate], name: "daily_like_usage_pkey" }),
+    check("daily_like_usage_consumed_check", sql`${t.consumed} between 0 and 8`),
+  ]
+);
