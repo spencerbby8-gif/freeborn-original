@@ -26,7 +26,7 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
   const ctx=await browser.newContext({viewport,reducedMotion:'reduce',permissions:['microphone','camera'],acceptDownloads:true});
   await ctx.addInitScript(s=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify(s));sessionStorage.setItem('fb-security-checked',String(Date.now()));},session());
   const profileQueries=[];let notificationItems=[];let chatDelay=0;let incomingCall=null;let settingsState={account:{email:'fixture@example.test'},profile:{displayName:'Taylor',city:'Abuja',interests:[],relationshipGoals:['long_term'],discoverable:true,messagePrivacy:'everyone',discoverPrivacy:'everyone'},discovery:{relationshipIntents:[],ageMin:18,ageMax:99,distanceKm:500,showGenders:[],verifiedOnly:false,photosRequired:true,vaccinationPreference:'any'},privacy:{hideDistance:false,hideActiveStatus:false,readReceipts:true},notifications:{matchAlerts:true,messageAlerts:true,likeAlerts:true,profileActivity:true}};
-  let delaySetup=false,step='welcome',stepDraft=structuredClone(draft),completed=false,rejectChoice=false,failUpload=false,uploadCount=0,choiceCount=0,verifyInvalid=true,onboardingFail=false;
+  let delaySetup=false,step='welcome',stepDraft=structuredClone(draft),completed=false,rejectChoice=false,failUpload=false,uploadCount=0,choiceCount=0,verifyInvalid=true,onboardingFail=false,locationMode='ok'
   let messages=[],writes=[],authWrites=[],sockets=[],sentSignals=[],mediaStore=new Map(),outgoingCall=null;let emailPrefs={matches:false,messages:false,likes:false};
   await ctx.routeWebSocket('wss://fixture.supabase.co/**',ws=>{
    let topic='',joinRef=null;sockets.push({ws,get topic(){return topic},get joinRef(){return joinRef}});
@@ -50,6 +50,7 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
     if(p==='/api/onboarding'){if(onboardingFail){status=503;data={error:'Fixture save unavailable'};}else Object.assign(stepDraft,body.patch);}
     if(p==='/api/onboarding/complete'){completed=true;data={ok:true};}
     if(p==='/api/likes'){choiceCount++;await new Promise(r=>setTimeout(r,500));if(rejectChoice){status=403;data={error:'Fixture like refused'};}}
+    if(p==='/api/location'){if(locationMode==='reject'){status=400;data={error:"Your GPS doesn't match your network location. Location not saved.",fallback:'saved-city'};}else data=body.useSavedCity?{ok:true,source:'manual',city:'Abuja'}:{ok:true,source:'gps'};}
     if(p==='/api/chat/media'){uploadCount++;if(failUpload){status=503;data={error:'Fixture upload unavailable'};}else {const form=await new Request('http://local.test',{method:'POST',headers:{'content-type':req.headers()['content-type']},body:req.postDataBuffer()}).formData();const file=form.get('file');const key=`f5166a7e-1480-40a5-a770-${String(100+uploadCount).padStart(12,'0')}`;mediaStore.set(key,{bytes:Buffer.from(await file.arrayBuffer()),mime:file.type});data={ok:true,id:key,kind:form.get('kind')};if(process.env.FREEBORN_UI_DEBUG)console.log('UPLOAD',key,form.get('kind'),mediaStore.get(key).mime,mediaStore.get(key).bytes.length,mediaStore.get(key).bytes.subarray(0,12));}}
     if(p==='/api/chat/messages'){const row={id:`msg-${messages.length}`,mine:true,body:body.text,at:new Date().toISOString(),reactions:[]};messages.push(row);data={message:{id:row.id,at:row.at}};}
    }else if(p==='/api/onboarding/state'){if(delaySetup)await new Promise(r=>setTimeout(r,1500));data={completed,initialStep:step,draft:stepDraft};}
@@ -143,6 +144,22 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
    if(!await history.evaluate(link=>{const box=link.getBoundingClientRect();const hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return hit===link||link.contains(hit)}))throw Error('New alert obscures the notification-history control');
    await history.click({timeout:2000});await page.locator('.notif-row').first().waitFor();await page.waitForTimeout(500);
    await page.goto(base+'/app',{waitUntil:'networkidle'});if(await page.locator('.disc-heart .badge').count())throw Error('Feed acknowledgement did not persist');await capture('notifications-acknowledged');notificationItems=[];
+  });
+  await check('GPS validation failures offer an explicit saved-city fallback',async()=>{
+   await ctx.grantPermissions(['geolocation']);await ctx.setGeolocation({latitude:5.55,longitude:5.79,accuracy:30});
+   locationMode='reject';
+   await page.goto(base+'/app',{waitUntil:'networkidle'});
+   await page.getByRole('button',{name:/Refresh my location|Find people in my area/}).click();
+   await page.getByText("Your GPS doesn't match your network location").waitFor();
+   const offer=page.getByRole('button',{name:'Continue with my saved city',exact:true});await offer.waitFor();
+   await capture('location-fallback-offer');
+   locationMode='ok';
+   await offer.click();
+   await page.getByText('Using your saved city — Abuja.').waitFor();
+   const last=writes.filter(w=>w.p==='/api/location').at(-1);
+   if(!last.auth||last.body.useSavedCity!==true||('lat' in last.body))throw Error('Fallback must be the explicit coarse save: '+JSON.stringify(last.body));
+   await capture('location-fallback-saved');
+   locationMode='ok';
   });
   await check('GPS consent uses viewer city and device time; denial leaves generic headline',async()=>{
    await ctx.grantPermissions(['geolocation']);await ctx.setGeolocation({latitude:5.55,longitude:5.79,accuracy:30});await page.clock.install({time:new Date(2026,10,21,9,0)});await page.goto(base+'/app',{waitUntil:'networkidle'});await page.getByRole('button',{name:/Refresh my location|Find people in my area/}).click();await page.getByText('Morning in Warri',{exact:true}).waitFor();await capture('discovery-gps-morning');await page.clock.setSystemTime(new Date(2026,10,21,20,0));await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await page.getByText('Evening in Warri',{exact:true}).waitFor();await capture('discovery-gps-evening');await ctx.clearPermissions();await page.getByText('Date like you mean it',{exact:true}).waitFor();await page.clock.resume();
