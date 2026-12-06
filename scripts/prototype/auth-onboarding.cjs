@@ -20,7 +20,7 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
  for(const viewport of [{width:393,height:852},{width:1440,height:1000}]){
   const ctx=await browser.newContext({viewport,reducedMotion:'reduce'});
   await ctx.addInitScript(s=>{localStorage.setItem('sb-fixture-auth-token',JSON.stringify(s));sessionStorage.setItem('fb-security-checked',String(Date.now()));},session());
-  let profileStatus=200,deckMode='members',step='welcome',stepDraft=structuredClone(draft),verifyInvalid=true,signupMode='new';
+  let profileStatus=200,deckMode='members',step='welcome',stepDraft=structuredClone(draft),verifyInvalid=true,signupMode='new',settingsState={filterValues:{},nonNegotiables:[]};
   const writes=[];
   await ctx.routeWebSocket('wss://fixture.supabase.co/**',ws=>{ws.onMessage(()=>{});});
   await ctx.route('https://fixture.supabase.co/**',async r=>{
@@ -30,9 +30,9 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
   });
   await ctx.route(base+'/api/**',async r=>{
    const req=r.request(),p=new URL(req.url()).pathname;let data={ok:true},status=200;
-   if(req.method()==='POST'){let body={};try{body=req.postDataJSON()}catch{}writes.push({p,body,auth:!!req.headers().authorization});if(p==='/api/onboarding')Object.assign(stepDraft,body.patch);}
+   if(req.method()==='POST'){let body={};try{body=req.postDataJSON()}catch{}writes.push({p,body,auth:!!req.headers().authorization});if(p==='/api/onboarding')Object.assign(stepDraft,body.patch);if(p==='/api/settings'&&body?.discovery){if(body.discovery.filterValues!==undefined)settingsState.filterValues=body.discovery.filterValues;if(body.discovery.nonNegotiables!==undefined)settingsState.nonNegotiables=body.discovery.nonNegotiables;}}
    else if(p==='/api/onboarding/state')data={completed:false,initialStep:step,draft:stepDraft};
-   else if(p==='/api/settings')data={profile:{relationshipGoals:['long_term'],interests:[],displayName:'Taylor'},discovery:{relationshipIntents:['long_term'],ageMin:21,ageMax:40,distanceKm:80,showGenders:[],photosRequired:true},privacy:{},notifications:{},account:{}};
+   else if(p==='/api/settings')data={profile:{relationshipGoals:['long_term'],interests:[],displayName:'Taylor'},discovery:{relationshipIntents:['long_term'],ageMin:21,ageMax:40,distanceKm:80,showGenders:[],photosRequired:true,filterValues:settingsState.filterValues,nonNegotiables:settingsState.nonNegotiables},privacy:{},notifications:{},account:{}};
    else if(p==='/api/profiles'){status=profileStatus;data=status===200?{profiles:deckMode==='empty'?[]:[{...deck,id:peer}]}:{error:status===401?'Not signed in.':'We couldn’t load profiles right now. Please try again.'};}
    else if(p==='/api/profile/me')data={profile:{id,displayName:'Taylor',age:28,city:'Brooklyn',bio:draft.bio,photos:[],interests:[],values:[],relationshipGoals:[]}};
    else if(p.startsWith('/api/profile/')){status=profileStatus;data=status===200?{profile:{id,name:'Taylor',city:'Brooklyn',bio:draft.bio,photos:[],interests:[],values:[],relationshipGoals:[],lifestyle:[],drinking:'',language:''}}:{error:'Not signed in.'};}
@@ -66,6 +66,54 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
     if(state.top>1||!state.focus||state.overflow)throw Error('Step '+(i+1)+' '+JSON.stringify(state));
    }await capture('step-seven-top');
    await page.getByRole('button',{name:'Back',exact:true}).click();await page.locator('[data-onboarding-step="6"]').waitFor();if(await page.locator('.fb-content').evaluate(e=>e.scrollTop)>1)throw Error('Back retained scroll');
+  });
+  await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
+   step='values';settingsState={filterValues:{},nonNegotiables:[]};
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   await page.getByRole('heading',{name:'What matters most?'}).waitFor();
+   const before=writes.length;
+   const fieldsets=page.locator('fieldset.new-fieldset');
+   for(let i=0;i<3;i++){const fs=fieldsets.nth(i);await fs.locator('.interest-chips button').first().click();await fs.getByRole('switch').click();}
+   await page.getByText('3/3 must-match').waitFor();
+   // Debounced coalescing: rapid picks become EXACTLY one authenticated settings
+   // write, and nothing advances the flow before Continue.
+   await page.waitForTimeout(900);
+   const phase=writes.slice(before).filter(w=>w.p==='/api/settings');
+   if(phase.length!==1)throw Error('Expected one coalesced autosave, got '+phase.length+': '+JSON.stringify(phase.map(w=>w.body)));
+   if(!phase[0].auth)throw Error('Autosave missing bearer');
+   const disc=phase[0].body?.discovery;
+   if(!disc||!Array.isArray(disc.nonNegotiables)||disc.nonNegotiables.length!==3||Object.keys(disc.filterValues??{}).length!==3)throw Error('Autosave body wrong: '+JSON.stringify(phase[0].body));
+   if(writes.slice(before).some(w=>w.p==='/api/onboarding'))throw Error('Autosave advanced the flow');
+   // Standing privacy ruling: selection data may reveal health/religion — it
+   // must exist ONLY in the authenticated settings row, never browser storage.
+   const stored=await page.evaluate(()=>JSON.stringify({local:localStorage,session:sessionStorage}));
+   if(/vegetarian|vegan|omnivore|pescatarian|must-match|nonNegotiables/i.test(stored))throw Error('Selections leaked into browser storage');
+   // Recovery 1: reload rehydrates from GET /api/settings.
+   await page.reload({waitUntil:'networkidle'});
+   await page.getByRole('heading',{name:'What matters most?'}).waitFor();
+   await page.getByText('3/3 must-match').waitFor();
+   if(await page.locator('[role=switch][aria-checked=true]').count()!==3)throw Error('Reload did not restore the three must-matches');
+   // Recovery 2: browser Back to the previous step, Forward back to the gate
+   // (popstate remount — the Back BUTTON would pushState and empty the stack).
+   await page.goBack({waitUntil:'domcontentloaded'});
+   await page.getByRole('heading',{name:'Find your kind of people.'}).waitFor();
+   await page.goForward();
+   await page.getByRole('heading',{name:'What matters most?'}).waitFor();
+   await page.getByText('3/3 must-match').waitFor();
+   if(await page.locator('[role=switch][aria-checked=true]').count()!==3)throw Error('Back/Forward lost the gate state');
+   // Recovery 3: navigation away to the app, then a fresh return to the gate.
+   await page.goto(base+'/app',{waitUntil:'networkidle'});
+   await page.goto(base+'/onboarding?step=values',{waitUntil:'networkidle'});
+   await page.getByRole('heading',{name:'What matters most?'}).waitFor();
+   await page.getByText('3/3 must-match').waitFor();
+   // Continue must not duplicate the settings write: the state on screen is
+   // already the persisted state, so the serialized flush is a no-op.
+   const settled=writes.filter(w=>w.p==='/api/settings').length;
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.waitForURL(/\/app\/settings\/welcome$/,{timeout:8000});
+   if(writes.filter(w=>w.p==='/api/settings').length!==settled)throw Error('Continue duplicated the settings write');
+   if(!writes.some(w=>w.p==='/api/onboarding'&&w.body?.step==='values'))throw Error('Continue never saved the values resume point');
+   await capture('step8-autosave-recovered');
   });
   await check('401 and 503 discovery errors never claim an exhausted deck; retry recovers',async()=>{
    for(const code of [401,503]){profileStatus=code;await page.goto(base+'/app',{waitUntil:'networkidle'});await page.getByRole('alert').filter({hasText:code===401?'Not signed in.':'couldn’t load profiles'}).waitFor();if(await page.getByText('That’s everyone for now.',{exact:true}).count()||await page.getByRole('button',{name:'Reset deck',exact:true}).count())throw Error('Failure presented as empty deck');await capture('deck-error-'+code);}
