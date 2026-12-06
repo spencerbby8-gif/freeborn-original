@@ -42,11 +42,31 @@ const GEO_STUB = `(() => {
       if (mode === 'timeout') return setTimeout(() => fail(3), delay);
       if (mode === 'ok') return setTimeout(succeed, delay);
       if (mode === 'delayed') return setTimeout(succeed, behavior.delay ?? 3500);
+      if (mode === 'slow') return setTimeout(succeed, behavior.slowDelay ?? behavior.delay ?? 19500); // fires AFTER the18s watchdog
       if (mode === 'hang') return;
       return native.getCurrentPosition(success, error, options);
     },
   };
   try { Object.defineProperty(navigator, 'geolocation', { value: wrapper, configurable: true, writable: true }); } catch {}
+})();`;
+// Controllable Permissions API: tests flip geolocation state mid-flight to
+// prove a permission grant must NOT cancel the member's pending request.
+const PERM_STUB = `(() => {
+  try {
+    const native = navigator.permissions;
+    class FakeStatus {
+      constructor() { this.state = 'prompt'; this._ls = []; }
+      addEventListener(t, f) { if (t === 'change') this._ls.push(f); }
+      removeEventListener(t, f) { this._ls = this._ls.filter((x) => x !== f); }
+      dispatch() { this._ls.forEach((f) => { try { f(); } catch {} }); }
+    }
+    const status = new FakeStatus();
+    window.__permStatus = status;
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: (desc) => (desc && desc.name === 'geolocation' ? Promise.resolve(status) : native.query(desc)) },
+      configurable: true, writable: true,
+    });
+  } catch {}
 })();`;
 
 (async () => {
@@ -61,6 +81,7 @@ const GEO_STUB = `(() => {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, reducedMotion: 'reduce' });
   await ctx.addInitScript(`localStorage.setItem('sb-fixture-auth-token', ${JSON.stringify(JSON.stringify(session()))});sessionStorage.setItem('fb-security-checked', String(Date.now()));`);
   await ctx.addInitScript(GEO_STUB);
+  await ctx.addInitScript(PERM_STUB);
   await ctx.routeWebSocket('wss://fixture.supabase.co/**', (ws) => {
     ws.onMessage((raw) => {
       if (typeof raw !== 'string') return;
@@ -182,6 +203,18 @@ const GEO_STUB = `(() => {
     if (await gpsAgain.isDisabled()) throw Error('GPS button stuck after watchdog recovery');
     await capture('onboarding-watchdog-recovered');
   });
+  await check('Onboarding a position that arrives after the watchdog is still accepted', async () => {
+    await page.goto(base + '/onboarding', { waitUntil: 'networkidle' });
+    await page.locator('[data-onboarding-step="3"]', { hasText: 'Where are you based?' }).waitFor();
+    // attempt1's fix lands at19.5s — after the18s watchdog advanced the chain.
+    await setGeo({ mode: 'slow', delay: 19500 });
+    await page.getByRole('button', { name: /Use my location/ }).click();
+    await page.getByText('Location captured').waitFor({ timeout: 26000 });
+    const city = await page.locator('#city').inputValue();
+    if (city !== 'Warri') throw Error(`Late success must still reverse-geocode (got "${city}")`);
+    if (await page.getByText(/didn't respond in time|GPS unavailable|couldn't get a precise fix/).count()) throw Error('Late success must clear the terminal error');
+    await capture('onboarding-late-success');
+  });
   await check('Onboarding delayed GPS response still resolves and reverse-geocodes', async () => {
     await page.goto(base + '/onboarding', { waitUntil: 'networkidle' });
     await page.locator('[data-onboarding-step="3"]', { hasText: "Where are you based?" }).waitFor();
@@ -275,16 +308,76 @@ const GEO_STUB = `(() => {
   });
   await check('Discovery hung GPS is bounded by the watchdog, never stuck on Finding your area…', async () => {
     await page.goto(base + '/app', { waitUntil: 'networkidle' });
-    await setGeo({ mode: 'hang' });
+    // attempt1 never answers (watchdog), attempts2-3 answer with a timeout.
+    await setGeo({ modes: ['hang', 'timeout', 'timeout'] });
     await headingButton().click();
     const busy = page.getByRole('button', { name: 'Finding your area…' });
     await busy.waitFor();
     if (!await busy.isDisabled()) throw Error('Expected busy state while GPS is pending');
     await page.getByText('Finding your position timed out').waitFor({ timeout: 30000 });
     await offerButton().waitFor();
+    const calls = await page.evaluate(() => window.__geoCalls);
+    if (calls !== 3) throw Error(`Expected exactly 3 bounded attempts, got ${calls}`);
     const label = await headingButton().getAttribute('aria-label');
     if (label !== 'Find people in my area') throw Error(`UI stuck on "${label}" after watchdog`);
     await capture('discovery-watchdog-recovered');
+  });
+  await check('Discovery bounded retries: timeout, timeout, then success on the third attempt', async () => {
+    await page.goto(base + '/app', { waitUntil: 'networkidle' });
+    await setGeo({ modes: ['timeout', 'timeout', 'ok'] });
+    const before = writes.length;
+    await headingButton().click();
+    await page.getByRole('button', { name: 'Refresh my location' }).waitFor({ timeout: 20000 });
+    const calls = await page.evaluate(() => window.__geoCalls);
+    if (calls !== 3) throw Error(`Expected the retry chain to reach attempt3, got ${calls} calls`);
+    const save = writes.slice(before).find((w) => w.p === '/api/location');
+    if (!save || typeof save.body.lat !== 'number') throw Error('Retried success must still save coordinates');
+    if (await offerButton().count()) throw Error('No fallback offer after a retried success');
+    await capture('discovery-retry-success');
+  });
+  await check('Discovery bounded retries stop after three attempts with the terminal message', async () => {
+    await page.goto(base + '/app', { waitUntil: 'networkidle' });
+    await setGeo({ modes: ['timeout', 'timeout', 'timeout'] });
+    await headingButton().click();
+    await page.getByText('Finding your position timed out').waitFor({ timeout: 20000 });
+    await offerButton().waitFor();
+    const calls = await page.evaluate(() => window.__geoCalls);
+    if (calls !== 3) throw Error(`Retries must be bounded at3 attempts, got ${calls}`);
+    await capture('discovery-retry-terminal');
+  });
+  await check('Discovery a position that arrives after the terminal error overrides it and is saved', async () => {
+    await page.goto(base + '/app', { waitUntil: 'networkidle' });
+    // attempt1's fix lands at21.5s — after attempts2-3 exhausted the retry
+    // chain and posted the terminal timeout error at ~20.2s.
+    await setGeo({ modes: ['slow', 'timeout', 'timeout'], slowDelay: 21500 });
+    const before = writes.length;
+    await headingButton().click();
+    await page.getByText('Finding your position timed out').waitFor({ timeout: 25000 });
+    await offerButton().waitFor();
+    // The late fix must still win: error and offer cleared, save completed.
+    await page.getByRole('button', { name: 'Refresh my location' }).waitFor({ timeout: 10000 });
+    if (await page.getByText('Finding your position timed out').count()) throw Error('Late success must clear the terminal error');
+    if (await offerButton().count()) throw Error('Late success must clear the fallback offer');
+    const save = writes.slice(before).find((w) => w.p === '/api/location');
+    if (!save || typeof save.body.lat !== 'number') throw Error('Late success must save coordinates');
+    await capture('discovery-late-success');
+  });
+  await check('Discovery a permission grant mid-flight must not cancel the pending request or its save', async () => {
+    await page.goto(base + '/app', { waitUntil: 'networkidle' });
+    await setGeo({ mode: 'delayed', delay: 4000 });
+    const before = writes.length;
+    await headingButton().click();
+    await page.waitForTimeout(900);
+    // The member answers the permission prompt Allow while the tap's own
+    // geolocation call is still pending — that grant must not spawn or
+    // invalidate anything.
+    await page.evaluate(() => { window.__permStatus.state = 'granted'; window.__permStatus.dispatch(); });
+    await page.getByRole('button', { name: 'Refresh my location' }).waitFor({ timeout: 12000 });
+    const calls = await page.evaluate(() => window.__geoCalls);
+    if (calls !== 1) throw Error(`Permission grant must not start a second geolocation call (got ${calls})`);
+    const save = writes.slice(before).find((w) => w.p === '/api/location');
+    if (!save || typeof save.body.lat !== 'number') throw Error('The original request must still complete its save: ' + JSON.stringify(writes.slice(before)));
+    await capture('discovery-grant-no-cancel');
   });
   await check('Discovery reverse-geocoding failure keeps the generic heading and still saves GPS', async () => {
     geocodeFail = true;
