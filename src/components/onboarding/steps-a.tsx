@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CheckIcon, PinIcon } from "@/components/icons";
 import { StepShell } from "./step-shell";
 import { DateOfBirthField, OnboardingTextInput, SelectMenu } from "./fields";
@@ -182,9 +182,15 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
     coords ? "granted" : "idle"
   );
   const [detected, setDetected] = useState<string | null>(null);
+  /* Position captured but the city name could not be looked up: say so
+     instead of failing silently — the coordinates stay real GPS either way. */
+  const [geoNote, setGeoNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<StepErrors>({});
+  /* Bumps cancel in-flight GPS attempts (manual entry must never wait on a
+     browser that never answers); late callbacks see a stale run and bail. */
+  const gpsRunRef = useRef(0);
 
-  const resolvePlace = async (latitude: number, longitude: number) => {
+  const resolvePlace = async (latitude: number, longitude: number, run: number) => {
     setGeoState("resolving");
     try {
       const res = await fetch(
@@ -198,6 +204,7 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         principalSubdivision?: string;
         countryCode?: string;
       };
+      if (run !== gpsRunRef.current) return;
       const resolvedCity = (json.city || json.locality || "").trim();
       if (resolvedCity) {
         setCity(resolvedCity);
@@ -208,12 +215,19 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
             json.countryCode ? ` · ${json.countryCode.toUpperCase()}` : ""
           }`
         );
+        setGeoNote(null);
         setErrors((prev) => ({ ...prev, city: "" }));
+      } else {
+        // Never invent a place: the member types the city below.
+        setDetected(null);
+        setGeoNote("We captured your position but couldn't look up the city name — type your city below.");
       }
       setGeoState("granted");
     } catch {
+      if (run !== gpsRunRef.current) return;
       setGeoState("granted");
       setDetected(null);
+      setGeoNote("We captured your position but couldn't look up the city name — type your city below.");
     }
   };
 
@@ -227,8 +241,10 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
       }));
       return;
     }
+    const run = ++gpsRunRef.current;
     setGeoState("locating");
     setDetected(null);
+    setGeoNote(null);
     setErrors((prev) => ({ ...prev, location_source: "" }));
 
     const onPosition = (pos: GeolocationPosition) => {
@@ -240,17 +256,44 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
       };
       setCoords(c);
       setErrors((prev) => ({ ...prev, location_source: "" }));
-      void resolvePlace(c.latitude, c.longitude);
+      void resolvePlace(c.latitude, c.longitude, run);
     };
 
     // Dating needs precise distance matching: high-accuracy GPS only.
     // Phones can need a moment to spin up GPS, so we keep retrying quietly
     // (up to 4 attempts, ~15s each) instead of erroring on the first try.
+    // Each attempt is bounded twice: the engine's own `timeout` option and a
+    // watchdog for browsers that never invoke either callback — without it
+    // the chain could sit on "Finding you…" forever. The terminal message
+    // names the actual failure instead of conflating timeout with unavailable.
     const MAX_ATTEMPTS = 4;
+    const ATTEMPT_TIMEOUT_MS = 15000;
+    const WATCHDOG_GRACE_MS = 3000;
+    let timeouts = 0;
+    let unavailables = 0;
+
     const attempt = (attemptNo: number) => {
+      if (run !== gpsRunRef.current) return;
+      let settled = false;
+      const watchdog = window.setTimeout(() => {
+        if (settled || run !== gpsRunRef.current) return;
+        settled = true;
+        timeouts += 1;
+        finishOrFail(attemptNo);
+      }, ATTEMPT_TIMEOUT_MS + WATCHDOG_GRACE_MS);
+      const settle = () => {
+        settled = true;
+        window.clearTimeout(watchdog);
+      };
       navigator.geolocation.getCurrentPosition(
-        onPosition,
+        (pos) => {
+          if (settled || run !== gpsRunRef.current) return;
+          settle();
+          onPosition(pos);
+        },
         (err) => {
+          if (settled || run !== gpsRunRef.current) return;
+          settle();
           // Permission problems don't fix themselves — stop and explain.
           if (err.code === err.PERMISSION_DENIED) {
             setLocationSource("manual");
@@ -262,22 +305,31 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
             setErrors((prev) => ({ ...prev, location_source: message }));
             return;
           }
-          // Timeout / no fix yet — the radio may still be warming up. Retry.
-          if (attemptNo < MAX_ATTEMPTS) {
-            setGeoState("locating");
-            window.setTimeout(() => attempt(attemptNo + 1), 700);
-            return;
-          }
-          setLocationSource("manual");
-          setGeoState("denied");
-          setErrors((prev) => ({
-            ...prev,
-            location_source:
-              "We tried four times and couldn't get a precise fix. Make sure GPS/location is on for this site and try again, or type your city below.",
-          }));
+          if (err.code === err.POSITION_UNAVAILABLE) unavailables += 1;
+          else timeouts += 1;
+          finishOrFail(attemptNo);
         },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: ATTEMPT_TIMEOUT_MS }
       );
+    };
+
+    const finishOrFail = (attemptNo: number) => {
+      if (run !== gpsRunRef.current) return;
+      // Timeout / no fix yet — the radio may still be warming up. Retry.
+      if (attemptNo < MAX_ATTEMPTS) {
+        setGeoState("locating");
+        window.setTimeout(() => attempt(attemptNo + 1), 700);
+        return;
+      }
+      setLocationSource("manual");
+      setGeoState("denied");
+      const message =
+        timeouts > 0 && unavailables === 0
+          ? "The GPS didn't respond in time. Make sure location access and GPS are on for this site, then try again — or type your city below."
+          : unavailables > 0 && timeouts === 0
+            ? "Your device couldn't get a position (GPS unavailable). Turn GPS on, step outdoors, then try again — or type your city below."
+            : "We tried four times and couldn't get a precise fix. Make sure GPS/location is on for this site and try again, or type your city below.";
+      setErrors((prev) => ({ ...prev, location_source: message }));
     };
     attempt(1);
   };
@@ -317,8 +369,11 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
       <p className="setup-note"><PinIcon size={18}/>Nearby connections, without sharing your exact location.</p>
       <div className="option-list">
         <button type="button" className={`option-card ${locationSource==='gps'?'selected':''}`} aria-pressed={locationSource==='gps'} disabled={geoState==='locating'||geoState==='resolving'} onClick={()=>{setLocationSource('gps');handleRequestLocation();}}><span className="option-ic"><PinIcon size={20}/></span><span className="option-text"><b>{geoState==='locating'?'Finding you…':geoState==='resolving'?'Finding your city…':geoState==='granted'?'Location captured':'Use my location'}</b><small>Find people near you. Your coordinates stay private.</small></span><CheckIcon className="option-check" size={20}/></button>
-        <button type="button" className={`option-card ${locationSource==='manual'?'selected':''}`} aria-pressed={locationSource==='manual'} onClick={()=>{setLocationSource('manual');setErrors(prev=>({...prev,location_source:''}));}}><span className="option-ic"><WelcomeIcon name="route"/></span><span className="option-text"><b>Type it myself</b><small>Enter your city and region below.</small></span><CheckIcon className="option-check" size={20}/></button>
+        <button type="button" className={`option-card ${locationSource==='manual'?'selected':''}`} aria-pressed={locationSource==='manual'} onClick={()=>{gpsRunRef.current++;if(geoState==='locating'||geoState==='resolving')setGeoState(coords?'granted':'idle');setGeoNote(null);setLocationSource('manual');setErrors(prev=>({...prev,location_source:''}));}}><span className="option-ic"><WelcomeIcon name="route"/></span><span className="option-text"><b>Type it myself</b><small>Enter your city and region below.</small></span><CheckIcon className="option-check" size={20}/></button>
       </div>
+      {geoNote ? (
+        <p role="status" className="animate-scale-in px-1 text-[12px] font-bold text-[var(--color-muted)]">{geoNote}</p>
+      ) : null}
       {detected ? (
         <p className="animate-scale-in flex items-center gap-2 rounded-xl border border-[var(--color-teal-500)]/25 bg-[var(--color-teal-500)]/[0.07] px-3.5 py-2.5 text-[12px] font-bold text-[var(--color-teal-300)]" role="status">
           <CheckIcon size={13} strokeWidth={2.5} />
