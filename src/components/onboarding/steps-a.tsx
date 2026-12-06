@@ -271,12 +271,16 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
     const WATCHDOG_GRACE_MS = 3000;
     let timeouts = 0;
     let unavailables = 0;
+    /* A fix that lands after the watchdog advanced the chain still wins:
+       the watchdog unblocks the UI, it never poisons a late success. */
+    let gpsSucceeded = false;
+    let gapTimer = 0;
 
     const attempt = (attemptNo: number) => {
-      if (run !== gpsRunRef.current) return;
+      if (run !== gpsRunRef.current || gpsSucceeded) return;
       let settled = false;
       const watchdog = window.setTimeout(() => {
-        if (settled || run !== gpsRunRef.current) return;
+        if (settled || run !== gpsRunRef.current || gpsSucceeded) return;
         settled = true;
         timeouts += 1;
         finishOrFail(attemptNo);
@@ -287,12 +291,16 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
       };
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          if (settled || run !== gpsRunRef.current) return;
+          // Gate on the run, not the attempt — a late fix after the
+          // watchdog must still be accepted.
+          if (run !== gpsRunRef.current || gpsSucceeded) return;
           settle();
+          window.clearTimeout(gapTimer);
+          gpsSucceeded = true;
           onPosition(pos);
         },
         (err) => {
-          if (settled || run !== gpsRunRef.current) return;
+          if (settled || run !== gpsRunRef.current || gpsSucceeded) return;
           settle();
           // Permission problems don't fix themselves — stop and explain.
           if (err.code === err.PERMISSION_DENIED) {
@@ -314,11 +322,11 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
     };
 
     const finishOrFail = (attemptNo: number) => {
-      if (run !== gpsRunRef.current) return;
+      if (run !== gpsRunRef.current || gpsSucceeded) return;
       // Timeout / no fix yet — the radio may still be warming up. Retry.
       if (attemptNo < MAX_ATTEMPTS) {
         setGeoState("locating");
-        window.setTimeout(() => attempt(attemptNo + 1), 700);
+        gapTimer = window.setTimeout(() => attempt(attemptNo + 1), 700);
         return;
       }
       setLocationSource("manual");
