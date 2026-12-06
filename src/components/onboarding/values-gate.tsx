@@ -53,9 +53,12 @@ export type ValuesGateProps = {
       resume point and completes onboarding. */
   onSaved?: () => void;
   saveStatus?: string;
+  /** Flow mode: in-app back to the previous step (the shell otherwise falls
+      back to an /auth link, which exits the flow). */
+  onBack?: () => void;
 };
 
-export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus }: ValuesGateProps) {
+export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, onBack }: ValuesGateProps) {
   /* One answer per key: the member picks what they ARE; the filter side stores
      it as a single-element match-any set, so a non-negotiable means "same
      answer". pets is multi in the registry but the gate deliberately records
@@ -80,6 +83,11 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus }:
   }, []);
 
   const satisfied = mustMatch.length >= ONBOARDING_GATE_MIN_MUST_MATCH;
+  /* Live progress for the gate rule (audit A7/d2): how many categories have an
+     answer and how many must-matches are marked, against the stated3/3. */
+  const answeredCategories = new Set(
+    Object.keys(answers).filter((key) => answers[key]).map((key) => PREFERENCE_REGISTRY[key]?.category),
+  ).size;
 
   const pick = (key: string, value: string) => {
     setError(null);
@@ -184,9 +192,13 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus }:
       error={error}
       allowFinishLater={false}
       hideBack={mode === "standalone"}
+      onBack={onBack}
       continueDisabled={!satisfied}
       continueHint={satisfied ? undefined : CONTINUE_HINT}
     >
+      <p className="fineprint" role="status" style={{ marginTop: 0 }}>
+        {answeredCategories}/{ONBOARDING_GATE_MIN_MUST_MATCH} categories · {mustMatch.length}/{ONBOARDING_GATE_MIN_MUST_MATCH} must-match
+      </p>
       {groups.map(({ category, keys }) => (
         <div
           key={category}
@@ -215,7 +227,8 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus }:
                     </Chip>
                   ))}
                 </div>
-                <div className="flex items-center justify-end pt-1">
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {!answered ? <span className="fineprint">Answer first</span> : null}
                   <Button
                     variant="quiet"
                     size="sm"

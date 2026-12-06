@@ -50,7 +50,7 @@ const tabs: {href:string; label:string; icon:IconName}[] = [
   {href:"/app/profile",label:"Profile",icon:"profile"},
 ];
 
-export function PrototypeFrame({ children, hideTabs = false, unread }: { children: ReactNode; hideTabs?: boolean; unread?: { chat: number; likes: number } }) {
+export function PrototypeFrame({ children, hideTabs = false, unread }: { children: ReactNode; hideTabs?: boolean; unread?: { chat: number; likes: number; matches?: number } }) {
   const pathname = usePathname();
   useEffect(()=>{try{const previous=sessionStorage.getItem('freeborn.member-route');if(pathname==='/app/profile/edit'&&previous&&previous!==pathname&&/^\/app(?:\/|$)/.test(previous))sessionStorage.setItem('freeborn.editor-return',previous);sessionStorage.setItem('freeborn.member-route',pathname);}catch{}},[pathname]);
   const [motion,setMotion]=useState(DEFAULT_PREFS.animations);
@@ -70,7 +70,9 @@ export function PrototypeFrame({ children, hideTabs = false, unread }: { childre
     <div className="phone-wrap"><div className="phone" data-tab={hideTabs ? "none" : active}>
       <main className="fb-content" id="member-content">{children}</main>
       {!hideTabs && <nav className="tabbar" aria-label="Main navigation">{tabs.map(tab => {
-        const count = tab.href === '/app/chat' ? unread?.chat : tab.href === '/app/likes' ? unread?.likes : 0;
+        // The Likes tab hosts both inbound likes and the Mutual matches list,
+        // so its dot tracks both (each acknowledged by visiting the tab).
+        const count = tab.href === '/app/chat' ? unread?.chat : tab.href === '/app/likes' ? (unread?.likes ?? 0) + (unread?.matches ?? 0) : 0;
         return <Link key={tab.href} href={tab.href} className={`tab ${active === tab.href ? 'active' : ''}`} aria-current={active === tab.href ? 'page' : undefined}><span className="tab-ic"><PrototypeIcon name={tab.icon} />{Boolean(count) && <span className="badge">{count! > 99 ? '99+' : count}</span>}</span><span>{tab.label}</span></Link>;
       })}</nav>}
     </div></div>

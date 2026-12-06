@@ -24,22 +24,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   /** True while a chat conversation is open — the bottom tab bar hides. */
   const [threadOpen, setThreadOpen] = useState(false);
   /** Unread dots — fed live by the NotificationCenter. */
-  const [unread, setUnread] = useState<{ alerts: number; chat: number; likes: number }>({
+  const [unread, setUnread] = useState<{ alerts: number; chat: number; likes: number; matches: number }>({
     alerts: 0,
     chat: 0,
     likes: 0,
+    matches: 0,
   });
 
   useEffect(() => {
     /* Merge, don't clobber: partial events (e.g. "you're viewing this tab,
        its dot is zero") must not erase the other tabs' real counts. */
     const onUnread = (e: Event) => {
-      const d = (e as CustomEvent<{ alerts?: number; chat?: number; likes?: number }>).detail;
+      const d = (e as CustomEvent<{ alerts?: number; chat?: number; likes?: number; matches?: number }>).detail;
       if (!d) return;
       setUnread((prev) => ({
         alerts: d.alerts ?? prev.alerts,
         chat: d.chat ?? prev.chat,
         likes: d.likes ?? prev.likes,
+        matches: d.matches ?? prev.matches,
       }));
     };
     window.addEventListener("freeborn:unread", onUnread);

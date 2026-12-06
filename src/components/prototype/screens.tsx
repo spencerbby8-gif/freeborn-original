@@ -32,7 +32,9 @@ function Verified({yes}:{yes:boolean}) {return yes?<span className="verified"><V
 function Empty({title,body}:{title:string;body:string}) {return <div className="empty-state"><h3>{title}</h3><p>{body}</p></div>;}
 
 export function DiscoverScreen(){
-  const location=useDiscoveryLocation();
+  /* B2: a coarse city save changes the deck's origin — refetch so the
+     member immediately searches from their saved city. */
+  const location=useDiscoveryLocation(()=>{void resource.reload();});
   const standing=useMemberResource<import("./data").Settings>("/api/settings");
   const [sessionFilters,setSessionFilters]=useState<HomeFilters|null>(null);
   const filterState=sessionFilters??(standing.data?{...DEFAULT_FILTERS,ageMin:standing.data.discovery.ageMin,ageMax:standing.data.discovery.ageMax,distance:standing.data.discovery.distanceKm,genders:standing.data.discovery.showGenders,intents:standing.data.discovery.relationshipIntents,verifiedOnly:standing.data.discovery.verifiedOnly}:DEFAULT_FILTERS);
@@ -49,10 +51,8 @@ export function DiscoverScreen(){
   /* A.6 comment-to-like: initiating like/spark intents open the note composer;
      pass and say-hello are untouched. */
   const [noteFor,setNoteFor]=useState<{profile:DeckProfile;intent:'like'|'superlike'}|null>(null);
-  /* A.7: locally spent slots since the last deck fetch, so the caption ticks
-     down immediately after a sent note; any reload re-syncs from the server. */
-  const [quotaSpent,setQuotaSpent]=useState(0);
-  useEffect(()=>{setQuotaSpent(0);},[resource.data]);
+  /* A.7: the caption renders the server's authoritative remaining count from
+     likesQuota only — no local optimistic subtraction (B11 ruling). */
   async function copyInvite(){try{await navigator.clipboard.writeText(window.location.origin+'/');setInviteCopied(true);}catch{/* clipboard unavailable */}}
   const current=resource.data?.profiles[index];
   const scrollRef=useRef<HTMLDivElement>(null);
@@ -60,28 +60,39 @@ export function DiscoverScreen(){
   useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(null),3500);return()=>clearTimeout(id);},[notice]);
   async function swipe(choice:'like'|'pass'|'superlike'){
     if(!current||busy)return;memberTapFeedback();setBusy(true);setError(null);setNotice(null);
-    try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:current.id,choice});setIndex(i=>i+1);if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${current.name} can chat in Messages.`});else if(choice!=='pass')setNotice(choice==='superlike'?'Spark sent.':'Added to your likes.');}catch(e){setError(e instanceof Error?e.message:'Could not record your choice.');}finally{setBusy(false);}
+    try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:current.id,choice});setIndex(i=>i+1);if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${current.name} can chat in Messages.`});else if(choice!=='pass')setNotice(choice==='superlike'?'Spark sent.':'Added to your likes.');
+      /* B11: the caption shows the SERVER's remaining quota — after a swipe it
+         must refetch (never local math). When the fresh list has actually
+         dropped the swiped profile, index 0 is the same card the stale
+         advance was showing; if the refetch fails or returns the list intact,
+         keep the stale-list advance as-is. */
+      const before=resource.data?.profiles.length??0;const fresh=await resource.reload();
+      const after=Array.isArray(fresh?.profiles)?fresh.profiles.length:before;
+      if(after<before)setIndex(0);}catch(e){setError(e instanceof Error?e.message:'Could not record your choice.');}finally{setBusy(false);}
   }
   async function sendNotedLike(p:DeckProfile,intent:'like'|'superlike',note:string,noteKind:'photo'|'prompt'|'bio',notePhotoIndex:number|null){
     if(busy)return;memberTapFeedback();setBusy(true);setError(null);setNotice(null);
     try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:p.id,choice:intent,note,noteKind,notePhotoIndex:notePhotoIndex??undefined});
-      setNoteFor(null);setIndex(i=>i+1);setQuotaSpent(n=>n+1);
+      setNoteFor(null);setIndex(i=>i+1);
       if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${p.name} can chat in Messages.`});
       else setNotice(intent==='superlike'?'Spark sent with your note.':'Like sent with your note.');
+      const before=resource.data?.profiles.length??0;const fresh=await resource.reload();
+      const after=Array.isArray(fresh?.profiles)?fresh.profiles.length:before;
+      if(after<before)setIndex(0);
     }catch(e){setError(e instanceof Error?e.message:'Could not send your like.');}
     finally{setBusy(false);}
   }
   function sayHello(){if(current&&!busy)router.push(draftChatHref(current.id));}
   /* A.7 caption: honest remaining quota for the server's UTC day. */
   const quota=resource.data?.likesQuota??null;
-  const quotaLeft=quota?Math.max(0,quota.remaining-quotaSpent):null;
+  const quotaLeft=quota?quota.remaining:null;
   async function reset(){setBusy(true);setError(null);try{await memberRequest('/api/likes',{action:'reset-passes'});await resource.reload();setIndex(0);}catch(e){setError(e instanceof Error?e.message:'Could not reset the deck.');}finally{setBusy(false);}}
-  return <section className="screen active" aria-label="Discover"><div className="scroll discover-scroll" ref={scrollRef}><div className="disc-head"><span className="eyebrow"><Button unstyled className="discovery-location-button" aria-label={location.busy?'Finding your area…':location.fix?'Refresh my location':'Find people in my area'} title="Use your location · heading follows your device’s local time" disabled={location.busy} onClick={()=>{saveFilters({...filterState,distance:filterState.distance<500?filterState.distance:40});location.request();}}>{discoveryHeading(location.fix?.city??null,Boolean(location.fix)&&Boolean(location.now),location.now??new Date(0))}</Button></span><NotificationLink icon="heart"/></div><h1 className="display disc-headline">Someone you’ll<br/>remember.</h1>
+  return <section className="screen active" aria-label="Discover"><div className="scroll discover-scroll" ref={scrollRef}><div className="disc-head"><span className="eyebrow"><Button unstyled className="discovery-location-button" aria-label={location.busy?'Finding your area…':location.fix?'Refresh my location':'Find people in my area'} title="Use your location · heading follows your device’s local time" disabled={location.busy} onClick={()=>{saveFilters({...filterState,distance:filterState.distance<500?filterState.distance:40});location.request();}}><PrototypeIcon name="discover" className="discovery-location-icon"/>{discoveryHeading(location.fix?.city??null,Boolean(location.fix)&&Boolean(location.now),location.now??new Date(0))}</Button></span><NotificationLink icon="heart"/></div><h1 className="display disc-headline">Someone you’ll<br/>remember.</h1>
     <div className="intent-chips" aria-label="Current member’s profile details">{profileChips(current).map((label,i)=><span key={`${current?.id}-${i}`} className={`chip ${i===0?'chip-rose':'chip-rose-dim'}`}>{label}</span>)}<DiscoveryFilterButton/></div>
-    <ScreenError message={location.error}/>
+    <ScreenError message={location.error}/>{location.cityFallback&&<div style={{padding:'2px 22px 0'}}><Button unstyled className="btn-ghost" disabled={location.busy} onClick={()=>void location.useSavedCity()}>Continue with my saved city</Button></div>}{location.savedCity&&<p role="status" className="discover-feedback">Using your saved city — {location.savedCity}.</p>}
     <ScreenError message={error??resource.error??resource.data?.error??null} retry={resource.error?()=>void resource.reload():undefined}/>{notice&&<p className="discover-feedback" role="status">{notice}</p>}{quota&&quotaLeft!==null&&<p className="discover-quota" role="status">{quotaLeft>0?`${quotaLeft} of ${quota.limit} likes left today`:`0 of ${quota.limit} likes today — resets at midnight UTC`}</p>}
     {resource.data?.widenedNotice&&<p role="status" className="inline-block rounded-full border border-[var(--color-ember-500)]/30 bg-[var(--color-ember-500)]/[0.08] px-3 py-1 text-[12px] font-bold text-[var(--color-ember-300)]">{resource.data.widenedNotice}</p>}
-    <div className="deck">{resource.loading?<Loading/>:resource.error||resource.data?.error?null:current?<DiscoveryCard key={current.id} profile={current} busy={busy} onOpen={()=>setDetail(current.id)} onChoice={swipe} onHello={sayHello} onLikeIntent={(intent)=>{setError(null);setNotice(null);setNoteFor({profile:current,intent});}}/>:resource.data?.hardEmpty?<div className="deck-empty"><PrototypeIcon name="discover"/><h3>Nobody nearby matches all your non-negotiables yet.</h3><p>New members join every day — invite someone who does.</p><div className="empty-actions"><Button unstyled className="btn-grad sm" onClick={()=>void copyInvite()} disabled={inviteCopied}>{inviteCopied?"Link copied":"Invite someone"}</Button><Link href="/app/preferences" className="btn-ghost">Adjust preferences</Link></div></div>:<div className="deck-empty"><PrototypeIcon name="discover"/><h3>{resource.data?.locationRequired?"Add a location to search nearby.":"You’ve met everyone for now."}</h3><p>{resource.data?.locationRequired?"Set your location or choose Anywhere in discovery filters.":<>A little pause can lead to something good.<br/>Try again soon, or widen your world.</>}</p><div className="empty-actions"><Button unstyled className="btn-grad sm" onClick={()=>void reset()} disabled={busy}>Reset deck</Button><Link href="/app/preferences" className="btn-ghost">Widen preferences</Link></div></div>}</div>
+    <div className="deck">{resource.loading?<Loading/>:resource.error||resource.data?.error?null:current?<DiscoveryCard key={current.id} profile={current} busy={busy} onOpen={()=>setDetail(current.id)} onChoice={swipe} onHello={sayHello} onLikeIntent={(intent)=>{setError(null);setNotice(null);setNoteFor({profile:current,intent});}}/>:resource.data?.hardEmpty?<div className="deck-empty"><PrototypeIcon name="discover"/><h3>Nobody nearby matches all your non-negotiables yet.</h3><p>New members join every day — invite someone who does.</p><div className="empty-actions"><Button unstyled className="btn-grad sm" onClick={()=>void copyInvite()} disabled={inviteCopied}>{inviteCopied?"Link copied":"Invite someone"}</Button><Link href="/app/preferences" className="btn-ghost">Adjust preferences</Link></div></div>:<div className="deck-empty"><PrototypeIcon name="discover"/><h3>{resource.data?.locationRequired?"Add a location to search nearby.":"That’s everyone for now."}</h3><p>{resource.data?.locationRequired?"Set your location or choose Anywhere in discovery filters.":<>A little pause can lead to something good.<br/>Try again soon, or widen your world.</>}</p><div className="empty-actions"><Button unstyled className="btn-grad sm" onClick={()=>void reset()} disabled={busy}>Reset deck</Button><Link href="/app/preferences" className="btn-ghost">Widen preferences</Link></div></div>}</div>
 
   </div>{detail&&<MemberDetail profileId={detail} onClose={()=>{setDetail(null);void resource.reload();}} initiator/>}{noteFor&&<LikeNoteComposer name={noteFor.profile.name} photos={noteFor.profile.photos} promptQuestion={null} promptAnswer={noteFor.profile.promptAnswer??null} bio={noteFor.profile.headline||null} intent={noteFor.intent} busy={busy} error={error} onSend={(n,k,i)=>void sendNotedLike(noteFor.profile,noteFor.intent,n,k,i)} onCancel={()=>{setNoteFor(null);setError(null);}}/>}</section>;
 }

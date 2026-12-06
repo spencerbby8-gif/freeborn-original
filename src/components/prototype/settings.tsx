@@ -1,10 +1,12 @@
 "use client";
 
 import { EmailPreferencesCard } from "@/components/app/member-communications";
-import { loadFilters, saveFilters } from "@/components/app/filters";
+import { loadFilters, saveFilters, type RoomFacets } from "@/components/app/filters";
 import { FreebornLoader } from "@/components/ui/freeborn-loader";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { CheckIcon } from "@/components/icons";
+import { PREFERENCE_REGISTRY } from "@/lib/vault-schema";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -34,6 +36,11 @@ export function SettingsScreen() {
 
 const intents=[{value:'long_term',label:'Something real'},{value:'friendship',label:'New friends'},{value:'still_exploring',label:'Not sure yet'}];
 const suggestions=['Hiking','Photography','Travel','Matcha','Ambient music','Yoga','Foodie','Art'];
+/* B3/B4 must-match section — same registry grouping as the Discover filter
+   sheet, rendered on the page the empty-deck CTAs link to. */
+const NN_CATEGORY_LABELS:Record<string,string>={health:'Health & Body',family:'Family',faith:'Faith & Values',lifestyle:'Lifestyle'};
+const NN_CATEGORY_KEYS=Object.values(PREFERENCE_REGISTRY).filter(d=>d.sensitivity==='public').reduce<Record<string,string[]>>((acc,d)=>{(acc[d.category]??=[]).push(d.key);return acc;},{});
+const nnFacetKey=(key:string)=>key==='wants_kids'?'wantsKids':key;
 export function PreferencesScreen() {
   const resource=useMemberResource<Settings>('/api/settings');
   if(resource.loading)return <Loading/>;
@@ -47,11 +54,21 @@ function PreferencesForm({initial}:{initial:Settings}) {
   const [intent,setIntent]=useState(initial.discovery.relationshipIntents?.[0]??initial.profile.relationshipGoals?.[0]??'');
   const [genders,setGenders]=useState(initial.discovery.showGenders);
   const [interests,setInterests]=useState(initial.profile.interests??[]);
+  /* B3/B4: the four-category answers and their must-match flags live on this
+     screen — the empty-deck CTAs land here, so the set that blocks the deck
+     must be visible and editable without opening the Discover filter sheet. */
+  const [filterValues,setFilterValues]=useState<Record<string,string[]>>(initial.discovery.filterValues??{});
+  const [nonNegotiables,setNonNegotiables]=useState<string[]>(initial.discovery.nonNegotiables??[]);
+  const facets=useMemberResource<{facets:RoomFacets}>('/api/profiles?facetsOnly=1');
   const [adding,setAdding]=useState(false);const [custom,setCustom]=useState('');
   const [saving,setSaving]=useState(false);const [error,setError]=useState<string|null>(null);const [saved,setSaved]=useState(false);
   const allInterests=[...new Set([...suggestions,...interests])];
   const touch=()=>setSaved(false);
-  async function save(){setSaving(true);setError(null);setSaved(false);try{await memberRequest('/api/settings',{profile:{interests},discovery:{ageMin,ageMax,distanceKm:miles>=311?500:Math.min(499,Math.max(5,Math.round(miles*1.609344))),showGenders:genders,relationshipIntents:intent?[intent]:[]}});saveFilters({...loadFilters(),ageMin,ageMax,distance:miles>=311?500:Math.min(499,Math.max(5,Math.round(miles*1.609344))),genders,intents:intent?[intent]:[]});setSaved(true);}catch(e){setError(e instanceof Error?e.message:'Could not save preferences.');}finally{setSaving(false);}}
+  /* Same invariant as the Discover filter sheet: dropping a key's last answer
+     also drops its must-match flag, so a flag can never outlive its answer. */
+  const toggleNnValue=(key:string,value:string)=>{const cur=filterValues[key]??[];const next=cur.includes(value)?cur.filter(v=>v!==value):[...cur,value];const merged={...filterValues};if(next.length)merged[key]=next;else delete merged[key];setFilterValues(merged);setNonNegotiables(next.length?nonNegotiables:nonNegotiables.filter(k=>k!==key));touch();};
+  const toggleMustMatch=(key:string)=>{setNonNegotiables(nonNegotiables.includes(key)?nonNegotiables.filter(k=>k!==key):[...nonNegotiables,key]);touch();};
+  async function save(){setSaving(true);setError(null);setSaved(false);try{await memberRequest('/api/settings',{profile:{interests},discovery:{ageMin,ageMax,distanceKm:miles>=311?500:Math.min(499,Math.max(5,Math.round(miles*1.609344))),showGenders:genders,relationshipIntents:intent?[intent]:[],filterValues,nonNegotiables}});saveFilters({...loadFilters(),ageMin,ageMax,distance:miles>=311?500:Math.min(499,Math.max(5,Math.round(miles*1.609344))),genders,intents:intent?[intent]:[],filterValues,nonNegotiables});setSaved(true);}catch(e){setError(e instanceof Error?e.message:'Could not save preferences.');}finally{setSaving(false);}}
   return <section className="screen active" aria-label="Discovery preferences"><div className="scroll">
     <div className="bare-head"><Back href="/app/settings"/></div><h1 className="display pref-head">Discovery<br/>Preferences</h1><p className="pref-sub">Find people who fit your world.</p>
     <span className="coral-label pad-x">Looking for</span><div className="pref-pills">{intents.map(x=><Button unstyled key={x.value} aria-pressed={intent===x.value} className={`pref-pill ${intent===x.value?'selected':''}`} onClick={()=>{setIntent(x.value);touch();}}>{x.label}</Button>)}</div>
@@ -60,6 +77,23 @@ function PreferencesForm({initial}:{initial:Settings}) {
     <span className="coral-label pad-x">Interests</span><div className="interest-chips">{allInterests.map(x=><Button unstyled key={x} className={`i-chip ${interests.includes(x)?'on':''}`} aria-pressed={interests.includes(x)} onClick={()=>{setInterests(interests.includes(x)?interests.filter(i=>i!==x):[...interests,x].slice(0,20));touch();}}>{x}</Button>)}<Button unstyled className="i-chip add" onClick={()=>setAdding(!adding)}>+ Add more</Button></div>
     {adding&&<form onSubmit={e=>{e.preventDefault();const value=custom.trim();if(value){setInterests([...new Set([...interests,value])].slice(0,20));setCustom('');setAdding(false);touch();}}}><label className="fb-form-field">Add an interest<input value={custom} maxLength={60} onChange={e=>setCustom(e.target.value)} required/></label><Button unstyled className="btn-ghost" style={{margin:'0 22px 12px'}} type="submit">Add interest</Button></form>}
     <span className="coral-label pad-x">Show me</span><div className="pref-pills">{[{label:'Women',value:['woman']},{label:'Men',value:['man']},{label:'Everyone',value:[]}].map(x=><Button unstyled key={x.label} className={`pref-pill ${genders.length===x.value.length&&x.value.every(g=>genders.includes(g))?'selected':''}`} aria-pressed={genders.length===x.value.length&&x.value.every(g=>genders.includes(g))} onClick={()=>{setGenders(x.value);touch();}}>{x.label}</Button>)}</div>
+    <span className="coral-label pad-x">Must matches</span>
+    <p className="fineprint" style={{display:'block',padding:'0 22px 6px'}}>Pick what you want in each category, then mark the few that must match. Unanswered questions never filter anyone. A must-match only shows people who answered and match it.</p>
+    <p className="fineprint" style={{display:'block',padding:'0 22px 4px'}}><b>Your must matches:</b> {nonNegotiables.length?nonNegotiables.map(k=>PREFERENCE_REGISTRY[k]?.label??k).join(', '):'None yet'}</p>
+    {Object.entries(NN_CATEGORY_KEYS).map(([category,keys])=>(
+      <div key={category} className="mx-4 my-5 space-y-4 rounded-[22px] border border-[var(--color-gold-500)]/25 bg-[var(--color-gold-500)]/[0.05] p-5">
+        <p className="text-[11px] font-black uppercase tracking-[0.22em] text-[var(--color-gold-500)]">{NN_CATEGORY_LABELS[category]??category}</p>
+        {keys.map(key=>{const def=PREFERENCE_REGISTRY[key];const selected=filterValues[key]??[];const isNN=nonNegotiables.includes(key);const facet=facets.data?.facets?.[nnFacetKey(key) as keyof RoomFacets];return(
+          <fieldset className="new-fieldset" key={key}>
+            <legend>{def.label}</legend>
+            <div className="interest-chips">{def.values.map(v=><Chip key={v} size="sm" aria-pressed={selected.includes(v)} disabled={saving} onClick={()=>toggleNnValue(key,v)}>{def.labels?.[v]??v}</Chip>)}</div>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="fineprint">{facet&&typeof facet==='object'&&'stated' in facet?`${facet.stated} nearby answered this`:'Optional'}</span>
+              <Button variant="quiet" size="sm" role="switch" aria-checked={isNN} aria-label={`${def.label} must match`} disabled={saving||selected.length===0} onClick={()=>toggleMustMatch(key)}>{isNN&&<CheckIcon size={12}/>} Must match</Button>
+            </div>
+          </fieldset>);})}
+      </div>
+    ))}
     <ScreenError message={error}/>{saved&&<p role="status" className="fineprint center">Preferences saved.</p>}<div className="pref-foot"><Button unstyled className="btn-grad big wide" onClick={()=>void save()} disabled={saving}>{saving?'Saving…':'Save preferences'}</Button></div>
   </div></section>;
 }

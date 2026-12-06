@@ -68,11 +68,11 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
    await page.getByRole('button',{name:'Back',exact:true}).click();await page.locator('[data-onboarding-step="6"]').waitFor();if(await page.locator('.fb-content').evaluate(e=>e.scrollTop)>1)throw Error('Back retained scroll');
   });
   await check('401 and 503 discovery errors never claim an exhausted deck; retry recovers',async()=>{
-   for(const code of [401,503]){profileStatus=code;await page.goto(base+'/app',{waitUntil:'networkidle'});await page.getByRole('alert').filter({hasText:code===401?'Not signed in.':'couldn’t load profiles'}).waitFor();if(await page.getByText('You’ve met everyone for now.',{exact:true}).count()||await page.getByRole('button',{name:'Reset deck',exact:true}).count())throw Error('Failure presented as empty deck');await capture('deck-error-'+code);}
+   for(const code of [401,503]){profileStatus=code;await page.goto(base+'/app',{waitUntil:'networkidle'});await page.getByRole('alert').filter({hasText:code===401?'Not signed in.':'couldn’t load profiles'}).waitFor();if(await page.getByText('That’s everyone for now.',{exact:true}).count()||await page.getByRole('button',{name:'Reset deck',exact:true}).count())throw Error('Failure presented as empty deck');await capture('deck-error-'+code);}
    profileStatus=200;await page.getByRole('button',{name:'Try again',exact:true}).click();await page.locator('.deck .profile-card').waitFor();await capture('deck-recovered');
   });
   await check('A genuine successful empty response still displays the honest empty deck',async()=>{
-   deckMode='empty';await page.goto(base+'/app',{waitUntil:'networkidle'});await page.getByText('You’ve met everyone for now.',{exact:true}).waitFor();await capture('genuine-empty-deck');deckMode='members';
+   deckMode='empty';await page.goto(base+'/app',{waitUntil:'networkidle'});await page.getByText('That’s everyone for now.',{exact:true}).waitFor();await capture('genuine-empty-deck');deckMode='members';
   });
   await check('Own-profile eye sends bearer authentication and displays the current profile',async()=>{
    profileStatus=200;let detailAuth=false;page.on('request',r=>{if(new URL(r.url()).pathname==='/api/profile/'+id)detailAuth=!!r.headers().authorization;});await page.goto(base+'/app/profile',{waitUntil:'networkidle'});await page.getByRole('button',{name:'View profile',exact:true}).click();await page.locator('.fb-detail-overlay .pd-name').filter({hasText:'Taylor'}).waitFor();if(!detailAuth)throw Error('Profile preview omitted bearer');await capture('own-profile-preview');

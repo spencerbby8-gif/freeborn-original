@@ -22,10 +22,12 @@ export async function memberRequest<T>(url: string, body?: unknown, signal?: Abo
 export function useMemberResource<T>(url: string) {
   const latestRequest=useRef(0);
   const [result, setResult] = useState<{url:string;data:T|null;error:string|null}>({url:"",data:null,error:null});
-  const reload = useCallback(async (signal?: AbortSignal) => {
+  /** Refetch; resolves with the fresh payload when it was applied, or null on
+      failure/supersede — callers reconcile local state against the real list. */
+  const reload = useCallback(async (signal?: AbortSignal): Promise<T | null> => {
     const request=++latestRequest.current;
-    try { const data = await memberRequest<T>(url, undefined, signal); if (!signal?.aborted && request===latestRequest.current) setResult({url,data,error:null}); }
-    catch (e) { if (!signal?.aborted && request===latestRequest.current) setResult({url,data:null,error:e instanceof Error ? e.message : "Unable to load this screen."}); }
+    try { const data = await memberRequest<T>(url, undefined, signal); if (!signal?.aborted && request===latestRequest.current) { setResult({url,data,error:null}); return data; } return null; }
+    catch (e) { if (!signal?.aborted && request===latestRequest.current) setResult({url,data:null,error:e instanceof Error ? e.message : "Unable to load this screen."}); return null; }
   }, [url]);
   useEffect(() => {
     const controller = new AbortController();

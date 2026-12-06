@@ -124,8 +124,8 @@ export function LikeNoteComposer({
         <h2 className="display">{intent === "superlike" ? `Add words to your spark` : `Send a note to ${name}`}</h2>
         <p>
           {intent === "superlike"
-            ? `A spark stands out more with a few words. Pick what stood out and say why.`
-            : `A few words mean more than a tap. Pick what stood out and say why.`}
+            ? `A few words are required before your spark can be sent. Pick what stood out and say why.`
+            : `A few words are required before your like can be sent. Pick what stood out and say why.`}
         </p>
 
         {anchors.length > 0 ? (
@@ -170,7 +170,7 @@ export function LikeNoteComposer({
         ) : null}
 
         <label className="new-field">
-          Your note
+          Your note (required)
           <textarea
             rows={3}
             maxLength={NOTE_MAX}
@@ -197,7 +197,15 @@ export function LikeNoteComposer({
             onSend(trimmed, anchor.kind, anchor.kind === "photo" ? anchor.index : null);
           }}
         >
-          {busy ? "Sending…" : intent === "superlike" ? "Send spark" : "Send like"}
+          {busy
+            ? "Sending…"
+            : canSend
+              ? intent === "superlike"
+                ? "Send spark"
+                : "Send like"
+              : intent === "superlike"
+                ? "Add a few words to send this spark"
+                : "Add a note to send this like"}
         </Button>
         <Button unstyled className="btn-ghost wide" onClick={onCancel} disabled={busy}>
           Cancel
