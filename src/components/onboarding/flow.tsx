@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/wordmark";
 import { VerifyBadge } from "@/components/verify-badge";
 import {
@@ -17,14 +17,25 @@ import { ValuesGate } from "@/components/onboarding/values-gate";
 
 const TOTAL_STEPS = STEP_ORDER.length;
 
+/** Read the step carried by the URL (?step=<name>), or -1 when absent/invalid. */
+const stepFromUrl = (): number => {
+  const raw = new URLSearchParams(window.location.search).get("step");
+  return raw ? (STEP_ORDER as readonly string[]).indexOf(raw) : -1;
+};
+
 type OnboardingFlowProps = {
   initialDraft: OnboardingDraft;
   initialStep: OnboardingStepName;
 };
 
 export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProps) {
-  const initialIndex = Math.max(0, STEP_ORDER.indexOf(initialStep));
-  const [stepIndex, setStepIndex] = useState(Math.min(initialIndex, TOTAL_STEPS - 1));
+  const [stepIndex, setStepIndex] = useState(() => {
+    // A ?step= URL wins (deep link / reload keeps the position); otherwise the
+    // server draft decides where the flow resumes.
+    const urlIndex = typeof window === "undefined" ? -1 : stepFromUrl();
+    const base = Math.max(0, STEP_ORDER.indexOf(initialStep));
+    return Math.min(urlIndex >= 0 ? urlIndex : base, TOTAL_STEPS - 1);
+  });
   const [draft, setDraft] = useState<OnboardingDraft>(() => normalizeDraft(initialDraft));
   const [pending, setPending] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string>("Ready");
@@ -36,10 +47,37 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
 
   const goToStep = (index: number) => {
     const target = Math.max(0, Math.min(index, TOTAL_STEPS - 1));
+    if (target === stepIndex) return;
+    // Every step transition owns ONE history entry so browser Back/Forward
+    // moves between steps instead of leaving the app (audit A2/c2).
+    const url = new URL(window.location.href);
+    url.searchParams.set("step", STEP_ORDER[target]);
+    window.history.pushState({ ...(window.history.state as Record<string, unknown> | null), fbFlow: STEP_ORDER[target] }, "", url);
     setStepIndex(target);
   };
 
   const handleBack = () => goToStep(stepIndex - 1);
+
+  // Keep the URL in step with the rendered step (fills a missing ?step= once
+  // on mount; no-ops afterwards because goToStep already pushes the entry).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("step") !== STEP_ORDER[stepIndex]) {
+      url.searchParams.set("step", STEP_ORDER[stepIndex]);
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [stepIndex]);
+
+  // Mount-only popstate listener: browser Back/Forward repositions the flow.
+  // Kept off the render deps on purpose so the subscription never churns.
+  useEffect(() => {
+    const onPop = () => {
+      const idx = stepFromUrl();
+      if (idx >= 0) setStepIndex(idx);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   /** Every Continue saves the correct step, then advances (or completes). */
   /** POST with one automatic retry — survives transient preview restarts. */
@@ -199,6 +237,7 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
             stepIndex={stepIndex}
             totalSteps={TOTAL_STEPS}
             mode="step"
+            onBack={handleBack}
             onSaved={() => saveAndAdvance("values", {})}
             saveStatus={saveStatus}
           />

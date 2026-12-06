@@ -58,7 +58,7 @@ export function WelcomeStep({
   const cards = [
     {
       icon: "route" as const,
-      title: "Seven quick screens",
+      title: "Eight quick screens",
       body: "No giant forms. Identity, location, intentions, your story, your vibe, and photos, then you're in.",
     },
     {
@@ -88,7 +88,7 @@ export function WelcomeStep({
       saveStatus={saveStatus}
       footerTip="Your progress auto-saves after every screen. Fine details live in settings later."
     >
-      <div className="setup-welcome-meta"><span>7 focused steps</span><span>About 3 minutes</span></div>
+      <div className="setup-welcome-meta"><span>8 focused steps</span><span>About 3 minutes</span></div>
       <div className="option-list setup-welcome-cards">{cards.map(c=><div key={c.title} className="option-card"><span className="option-ic"><WelcomeIcon name={c.icon}/></span><span className="option-text"><b>{c.title}</b><small>{c.body}</small></span></div>)}</div>
     </StepShell>
   );
