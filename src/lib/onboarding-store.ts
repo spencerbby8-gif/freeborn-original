@@ -86,6 +86,22 @@ export async function ensureProfileRow(
 
 /* --- load ---------------------------------------------------------------- */
 
+/** Bucket that holds onboarding photos; each member owns the `${userId}/…` folder. */
+const PHOTO_BUCKET = "profile-photos";
+
+/**
+ * Public URL for a stored photo path. The read path (photosForUser) and the
+ * save path (savePhotos) must build the exact same string — draft sources are
+ * matched back to rows by comparing against this, so a URL can never be
+ * mistaken for a new storage path.
+ */
+function photoPublicUrl(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  storagePath: string
+): string {
+  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(storagePath).data.publicUrl;
+}
+
 /**
  * Resolves a member's photos. Primary source: Supabase (Storage-backed rows).
  * Fallback: the local mirror written when the storage bucket is unavailable —
@@ -113,8 +129,7 @@ export async function photosForUser(
         id: row.id,
         src: /^https?:\/\//.test(row.storage_path)
           ? row.storage_path
-          : supabase.storage.from("profile-photos").getPublicUrl(row.storage_path).data
-              .publicUrl,
+          : photoPublicUrl(supabase, row.storage_path),
         isCover: row.is_primary,
       }))
     );
@@ -261,90 +276,269 @@ async function storePhotoBytesInDatabase(userId: string, dataUrl: string): Promi
   return `/api/chat/media/${media.id}`;
 }
 
+/** Decode a data-URL photo into storable bytes (the source formats the editor accepts). */
+function decodePhotoDataUrl(src: string): { bytes: Buffer; ext: "png" | "jpg"; mime: string } | null {
+  const match = /^data:image\/(jpeg|jpg|png);base64,(.+)$/.exec(src);
+  if (!match) return null;
+  return {
+    bytes: Buffer.from(match[2], "base64"),
+    ext: match[1] === "png" ? "png" : "jpg",
+    mime: match[1] === "png" ? "image/png" : "image/jpeg",
+  };
+}
+
+type PlannedPhoto = {
+  photo: OnboardingDraft["photos"][number];
+  position: number;
+  isPrimary: boolean;
+  /** Deterministic bucket path for a new upload: `${userId}/${photo.id}.{ext}`. */
+  uploadPath: string;
+  decoded: { bytes: Buffer; ext: "png" | "jpg"; mime: string } | null;
+  /** Set when the draft source matches an existing row — that row is kept. */
+  keptRowId?: string;
+  /** The path this photo must have once the save completes. */
+  resolvedPath: string;
+  /** True when a new row must be written (false = re-order an existing row). */
+  insert: boolean;
+};
+
+/**
+ * Save the photos step WITHOUT ever destroying the current set first.
+ *
+ * Phase 0 resolves every draft source against the database (existing rows are
+ * matched by stored path or by their public URL; data URLs map to a
+ * deterministic `${userId}/{photo.id}.{ext}` path) and throws — before any
+ * mutation — when a source cannot be stored. Phases 1-2 store the complete
+ * replacement set: kept rows are re-ordered in place, new photos are uploaded
+ * (bucket first, Postgres mirror when storage refuses) and inserted. Phase 3
+ * verifies the set by reading it back — rows AND storage objects. Only then
+ * does phase 4 remove the stale rows, followed by their objects. Any failure
+ * rolls this attempt back (inserted rows, uploaded objects, kept-row ordering)
+ * and surfaces as an error — a save never reports success after losing photos.
+ */
 async function savePhotos(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   userId: string,
   photos: OnboardingDraft["photos"]
 ) {
-  /* Re-saving onboarding replaces the whole set. Paths come from the database,
-     never from the draft, and every failed write is either mirrored or surfaced. */
-  const { data: previous, error: previousError } = await supabase
+  if (!Array.isArray(photos) || photos.length === 0) throw new Error("No photos to save.");
+  const requested = photos.slice(0, 6);
+
+  // Phase 0 — resolve the complete target set before touching anything.
+  const { data: existingData, error: existingError } = await supabase
     .from("profile_photos")
-    .select("storage_path")
+    .select("id, storage_path, position, is_primary")
     .eq("user_id", userId);
-  if (previousError) throw new Error(`Could not read existing onboarding photos: ${previousError.message}`);
-  const removable = ((previous ?? []) as Array<{ storage_path: string }>)
+  if (existingError) throw new Error(`Could not read existing onboarding photos: ${existingError.message}`);
+  const existing = (existingData ?? []) as Array<{
+    id: string;
+    storage_path: string;
+    position: number;
+    is_primary: boolean;
+  }>;
+
+  const consumedRowIds = new Set<string>();
+  const planned: PlannedPhoto[] = [];
+
+  for (const [index, photo] of requested.entries()) {
+    if (!photo || typeof photo.src !== "string" || !photo.src.trim()) {
+      throw new Error("Every photo needs an image source.");
+    }
+    // Match the draft source to an existing row: exact stored path first
+    // (bucket paths and legacy mirror paths), then the public URL form the
+    // read path hands the client. Anything else must be a data URL — an
+    // unmatched or unsupported source fails the save before any mutation, so
+    // a URL can never be stored in storage_path or dropped silently.
+    let row =
+      existing.find((r) => !consumedRowIds.has(r.id) && r.storage_path === photo.src) ??
+      (/^https?:\/\//.test(photo.src)
+        ? existing.find((r) => !consumedRowIds.has(r.id) && photoPublicUrl(supabase, r.storage_path) === photo.src)
+        : undefined);
+    const decoded = decodePhotoDataUrl(photo.src);
+
+    if (!row && !decoded) {
+      throw new Error(
+        /^https?:\/\//.test(photo.src)
+          ? "That photo no longer exists on the server. Refresh the page and try again."
+          : "That photo source is not supported. Refresh the page and try again."
+      );
+    }
+
+    let uploadPath = "";
+    if (decoded) {
+      if (!/^[A-Za-z0-9_-]+$/.test(photo.id)) throw new Error("Invalid photo identifier.");
+      uploadPath = `${userId}/${photo.id}.${decoded.ext}`;
+      if (!row) {
+        // A retry after a failed save re-uses deterministic paths: keep the
+        // row that already holds this path instead of creating a duplicate.
+        const samePath = existing.find((r) => !consumedRowIds.has(r.id) && r.storage_path === uploadPath);
+        if (samePath) row = samePath;
+        else if (planned.some((p) => p.resolvedPath === uploadPath)) {
+          throw new Error("Duplicate photo in the save request.");
+        }
+      }
+    }
+    if (row) consumedRowIds.add(row.id);
+
+    planned.push({
+      photo,
+      position: index,
+      isPrimary: photo.isCover === true,
+      uploadPath,
+      decoded,
+      keptRowId: row?.id,
+      resolvedPath: row ? row.storage_path : uploadPath,
+      insert: !row,
+    });
+  }
+
+  // Enough state to undo exactly this attempt if anything fails.
+  const insertedPaths: string[] = [];
+  const uploadedPaths: string[] = [];
+  const keptOriginals = existing
+    .filter((r) => consumedRowIds.has(r.id))
+    .map((r) => ({ id: r.id, position: r.position, is_primary: r.is_primary }));
+
+  const rollback = async () => {
+    for (const path of insertedPaths) {
+      const { error } = await supabase.from("profile_photos").delete().eq("storage_path", path).eq("user_id", userId);
+      if (error) console.warn(`[onboarding] photo rollback row delete failed: ${error.message}`);
+    }
+    for (const original of keptOriginals) {
+      const { error } = await supabase
+        .from("profile_photos")
+        .update({ position: original.position, is_primary: original.is_primary })
+        .eq("id", original.id)
+        .eq("user_id", userId);
+      if (error) console.warn(`[onboarding] photo rollback restore failed: ${error.message}`);
+    }
+    if (uploadedPaths.length) {
+      const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(uploadedPaths);
+      if (error) console.warn(`[onboarding] photo rollback storage remove failed: ${error.message}`);
+    }
+  };
+
+  // Phases 1-2 — store every new photo and re-order kept rows. Nothing has
+  // been deleted yet: the previous set stays fully intact until the
+  // replacement is verified.
+  for (const item of planned) {
+    const photo = item.photo;
+    if (!item.insert) {
+      const { error } = await supabase
+        .from("profile_photos")
+        .update({ position: item.position, is_primary: item.isPrimary })
+        .eq("id", item.keptRowId)
+        .eq("user_id", userId);
+      if (error) {
+        await rollback();
+        throw new Error(`Photos could not be saved: ${error.message}`);
+      }
+      continue;
+    }
+
+    try {
+      let path: string | null = null;
+      if (item.decoded) {
+        const { error: uploadError } = await supabase.storage
+          .from(PHOTO_BUCKET)
+          .upload(item.uploadPath, new Uint8Array(item.decoded.bytes), {
+            contentType: item.decoded.mime,
+            upsert: true,
+          });
+        if (!uploadError) {
+          uploadedPaths.push(item.uploadPath);
+          path = item.uploadPath;
+        } else {
+          console.warn(`[onboarding] photo ${photo.id} was not stored: ${uploadError.message}`);
+        }
+      }
+
+      if (path) {
+        const { error: insertError } = await supabase.from("profile_photos").insert({
+          user_id: userId,
+          storage_path: path,
+          position: item.position,
+          is_primary: item.isPrimary,
+        });
+        if (!insertError) {
+          insertedPaths.push(path);
+          item.resolvedPath = path;
+          continue;
+        }
+        console.warn(`[onboarding] photo row ${photo.id} was not stored: ${insertError.message}`);
+        // The row never existed — drop the object this attempt just uploaded
+        // so a failed write cannot leave it orphaned.
+        const { error: cleanupError } = await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+        if (cleanupError) console.warn(`[onboarding] orphaned photo cleanup failed: ${cleanupError.message}`);
+        path = null;
+      }
+
+      // No durable Storage row — mirror image bytes in Postgres and serve them
+      // through the authorized media route. Never invent an unreadable path.
+      const mirrored = await storePhotoBytesInDatabase(userId, photo.src);
+      if (mirrored) {
+        await db.insert(localProfilePhotos).values({
+          userId,
+          storagePath: mirrored,
+          position: item.position,
+          isPrimary: item.isPrimary,
+        });
+        insertedPaths.push(mirrored);
+        item.resolvedPath = mirrored;
+        continue;
+      }
+      throw new Error(`Photo ${item.position + 1} could not be stored.`);
+    } catch (e) {
+      await rollback();
+      throw e instanceof Error ? e : new Error(String(e));
+    }
+  }
+
+  // Phase 3 — verify the replacement set (rows read back from the database,
+  // objects listed from storage) before anything is removed.
+  const verifyFail = async (reason: string): Promise<never> => {
+    await rollback();
+    throw new Error(`Photos could not be verified: ${reason}`);
+  };
+  const { data: verifyRows, error: verifyRowsError } = await supabase
+    .from("profile_photos")
+    .select("storage_path, position, is_primary")
+    .eq("user_id", userId);
+  if (verifyRowsError) await verifyFail(verifyRowsError.message);
+  const verified = (verifyRows ?? []) as Array<{ storage_path: string; position: number; is_primary: boolean }>;
+  for (const item of planned) {
+    const matches = verified.filter((r) => r.storage_path === item.resolvedPath);
+    if (matches.length !== 1) await verifyFail(`photo ${item.photo.id} is missing from the database`);
+    if (matches[0].position !== item.position || matches[0].is_primary !== item.isPrimary) {
+      await verifyFail(`photo ${item.photo.id} order or cover was not stored`);
+    }
+  }
+  const { data: listed, error: listError } = await supabase.storage.from(PHOTO_BUCKET).list(userId, { limit: 1000 });
+  if (listError) await verifyFail(listError.message);
+  const objectNames = new Set(((listed ?? []) as Array<{ name: string }>).map((entry) => entry.name));
+  for (const item of planned) {
+    if (item.resolvedPath.startsWith("/")) continue; // mirror rows are served by the media route
+    if (!objectNames.has(item.resolvedPath.slice(userId.length + 1))) {
+      await verifyFail(`photo ${item.photo.id} object is missing from storage`);
+    }
+  }
+
+  // Phase 4 — only now, with the replacement set verified, remove what it
+  // replaced: stale rows first, then their storage objects (a failure here
+  // can only ever leave extra rows behind, never lose the verified set).
+  // photo_count is maintained by profile_photos row triggers. Do not overwrite it.
+  const staleRows = existing.filter((row) => !consumedRowIds.has(row.id));
+  for (const row of staleRows) {
+    const { error } = await supabase.from("profile_photos").delete().eq("id", row.id).eq("user_id", userId);
+    if (error) throw new Error(`Old photos could not be cleaned up: ${error.message}`);
+  }
+  const removable = staleRows
     .map((row) => row.storage_path)
     .filter((p) => typeof p === "string" && p.length > 0 && !p.startsWith("/") && !/^https?:\/\//.test(p));
   if (removable.length > 0) {
-    const { error } = await supabase.storage.from("profile-photos").remove(removable);
-    if (error) throw new Error(`Could not replace existing onboarding photos: ${error.message}`);
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(removable);
+    if (error) console.warn(`[onboarding] stale photo objects could not be removed: ${error.message}`);
   }
-  const { error: deleteError } = await supabase.from("profile_photos").delete().eq("user_id", userId);
-  if (deleteError) throw new Error(`Could not replace onboarding photo rows: ${deleteError.message}`);
-
-  let storedCount = 0;
-  for (const photo of photos.slice(0, 6)) {
-    let storagePath: string | null = null;
-    let uploadedObject = false;
-    const match = /^data:image\/(jpeg|jpg|png);base64,(.+)$/.exec(photo.src);
-
-    if (match) {
-      const ext = match[1] === "png" ? "png" : "jpg";
-      const path = `${userId}/${photo.id}.${ext}`;
-      const bytes = Buffer.from(match[2], "base64");
-      const { error } = await supabase.storage
-        .from("profile-photos")
-        .upload(path, new Uint8Array(bytes), {
-          contentType: match[1] === "png" ? "image/png" : "image/jpeg",
-          upsert: true,
-        });
-      if (!error) {
-        storagePath = path;
-        uploadedObject = true;
-      } else {
-        console.warn(`[onboarding] photo ${photo.id} was not stored: ${error.message}`);
-      }
-    } else if (/^https?:\/\//.test(photo.src)) {
-      storagePath = photo.src;
-    }
-
-    if (storagePath) {
-      const { error } = await supabase.from("profile_photos").insert({
-        user_id: userId,
-        storage_path: storagePath,
-        position: storedCount,
-        is_primary: photo.isCover,
-      });
-      if (!error) {
-        storedCount += 1;
-        continue;
-      }
-      console.warn(`[onboarding] photo row ${photo.id} was not stored: ${error.message}`);
-      if (uploadedObject) {
-        const { error: cleanupError } = await supabase.storage.from("profile-photos").remove([storagePath]);
-        if (cleanupError) console.warn(`[onboarding] orphaned photo cleanup failed: ${cleanupError.message}`);
-      }
-      storagePath = null;
-    }
-
-    // No durable Storage row — mirror image bytes in Postgres and serve them
-    // through the authorized media route. Never invent an unreadable path.
-    const mirrored = await storePhotoBytesInDatabase(userId, photo.src);
-    if (mirrored) {
-      await db.insert(localProfilePhotos).values({
-        userId,
-        storagePath: mirrored,
-        position: storedCount,
-        isPrimary: photo.isCover,
-      });
-      storedCount += 1;
-    } else {
-      console.warn(`[onboarding] photo ${photo.id} could not be stored; it is not on the profile.`);
-    }
-  }
-
-  // photo_count is maintained by profile_photos row triggers. Do not overwrite it.
 }
 
 /* --- apply a step patch ----------------------------------------------------- */
@@ -383,6 +577,21 @@ export async function applyStepPatch(
 
   if (stepIndex >= STEP_ORDER.indexOf("identity")) {
     profilePatch.onboarding_stage = "profile_setup";
+  }
+
+  // Persist photos BEFORE the profile update so the step only advances once
+  // the photo set is stored and verified — a failed save must not mark the
+  // step complete or lose photos silently.
+  if (has("photos")) {
+    // Security rule: any new face photo invalidates the identity check until
+    // the member re-verifies — mirrors /api/profile/photos exactly, so the
+    // reminder comes back no matter which upload path was used.
+    const { error: verificationResetError } = await supabase.from("user_profiles").update({ is_verified: false }).eq("id", userId);
+    if (verificationResetError) throw new Error(`Could not reset photo verification: ${verificationResetError.message}`);
+
+    // Expected Storage failures are mirrored inside savePhotos. Unexpected
+    // database failures must surface rather than returning false success.
+    await savePhotos(supabase, userId, patch.photos ?? []);
   }
 
   const { error: profileError } = await supabase.from("user_profiles").update(profilePatch).eq("id", userId);
@@ -434,18 +643,6 @@ export async function applyStepPatch(
       .from("discovery_preferences")
       .upsert(prefsPatch, { onConflict: "user_id" });
     if (preferencesError) throw new Error(`Could not save onboarding preferences: ${preferencesError.message}`);
-  }
-
-  if (has("photos")) {
-    // Security rule: any new face photo invalidates the identity check until
-    // the member re-verifies — mirrors /api/profile/photos exactly, so the
-    // reminder comes back no matter which upload path was used.
-    const { error: verificationResetError } = await supabase.from("user_profiles").update({ is_verified: false }).eq("id", userId);
-    if (verificationResetError) throw new Error(`Could not reset photo verification: ${verificationResetError.message}`);
-
-    // Expected Storage failures are mirrored inside savePhotos. Unexpected
-    // database failures must surface rather than returning false success.
-    await savePhotos(supabase, userId, patch.photos ?? []);
   }
 
   if (patch.verification?.status === "submitted" && patch.verification.selfie) {

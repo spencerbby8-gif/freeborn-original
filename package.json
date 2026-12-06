@@ -33,6 +33,7 @@
     "test:prototype-api": "node scripts/prototype/api-contracts.mjs",
     "test:prototype-ui": "node scripts/prototype/ui-acceptance.cjs",
     "test:location-recovery": "node scripts/prototype/location-recovery.cjs",
+    "test:onboarding-photos": "node scripts/prototype/onboarding-photos-contracts.mjs",
     "test:chat-verification": "node scripts/prototype/chat-verification.cjs",
     "test:setup-interactions": "node scripts/prototype/setup-interactions.cjs",
     "test:chat-media": "node scripts/prototype/chat-media-contracts.mjs",
