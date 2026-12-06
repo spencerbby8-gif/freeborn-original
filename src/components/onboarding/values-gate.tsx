@@ -88,8 +88,12 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
   const dirtyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** All writes run strictly in order — a stale autosave can never land
-      after (and overwrite) a newer Continue/Skip/hydration-era write. */
+      after (and overwrite) a newer Continue/Skip/hydration-era write. The
+      chain itself never rejects (serialization must survive a failure), so
+      it can NOT be the failure signal: flush awaits this latest run instead,
+      which settles only when that write actually succeeded. */
   const chainRef = useRef<Promise<void>>(Promise.resolve());
+  const lastRunRef = useRef<Promise<void>>(Promise.resolve());
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -103,15 +107,20 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
   }, []);
 
   /** POST /api/settings with one silent token refresh and one retry on
-      transport/upstream errors — the flow's postWithRetry contract. */
-  const sendSettings = useCallback(async (body: unknown, opts?: { keepalive?: boolean }): Promise<void> => {
+      transport/upstream errors — the flow's postWithRetry contract.
+      Every write is issued with `keepalive` so a request that has already
+      started survives pagehide (refresh, navigation away, tab close)
+      instead of being cancelled with the page — the exit handler therefore
+      never has to re-send an in-flight write, which is what would create
+      duplicate writes. Bodies are far below the keepalive byte cap. */
+  const sendSettings = useCallback(async (body: unknown): Promise<void> => {
     const attempt = async (): Promise<Response> => {
       const token = await getAccessToken().catch(() => null);
       return fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(body),
-        keepalive: opts?.keepalive,
+        keepalive: true,
       });
     };
     let lastError: unknown = null;
@@ -142,16 +151,19 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
     throw lastError instanceof Error ? lastError : new Error("Network failure");
   }, []);
 
-  /** Enqueue one write on the serialized chain; the returned promise still
+  /** Enqueue one write on the serialized chain. The returned promise still
       rejects so callers can surface the failure, while the chain itself
-      never breaks. */
+      never breaks — and `lastRunRef` always points at the most recent run
+      so flush can await that run's real outcome (pending or failed), not
+      the chain's swallowing wrapper. */
   const enqueueWrite = useCallback(
-    (body: unknown, opts?: { keepalive?: boolean }): Promise<void> => {
-      const run = chainRef.current.then(() => sendSettings(body, opts));
+    (body: unknown): Promise<void> => {
+      const run = chainRef.current.then(() => sendSettings(body));
       chainRef.current = run.then(
         () => undefined,
         () => undefined,
       );
+      lastRunRef.current = run;
       return run;
     },
     [sendSettings],
@@ -159,7 +171,10 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
 
   /** Send the latest state if anything is unsaved, then await every queued
       write. Throws when the state could not be persisted (re-dirtied so the
-      next tick, Continue or Skip retries it). */
+      next tick, Continue or Skip retries it). With nothing dirty it awaits
+      the latest enqueued run directly: a failed or still-pending autosave
+      can never read as success, so Continue never advances on an unconfirmed
+      save. */
   const flush = async (): Promise<void> => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -176,7 +191,13 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
         throw e;
       }
     } else {
-      await chainRef.current;
+      try {
+        await lastRunRef.current;
+      } catch (e) {
+        dirtyRef.current = true;
+        if (mountedRef.current) setError(e instanceof Error ? e.message : "Could not save. Press the button to try again.");
+        throw e;
+      }
     }
     if (mountedRef.current) setError(null);
   };
@@ -243,7 +264,10 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
 
   /* Flush on page exit (refresh, navigation away, tab close) and when the
      gate unmounts (Back to an earlier step) so a pick made in the debounce
-     window is never dropped. */
+     window is never dropped. A write that already started is safe on its
+     own — every settings write is issued with `keepalive` — so the exit
+     handler only needs to enqueue state that was still sitting in the
+     debounce, which keeps exit from ever producing a duplicate write. */
   useEffect(() => {
     mountedRef.current = true;
     const flushOnExit = () => {
@@ -254,7 +278,7 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
       if (dirtyRef.current) {
         const { answers: a, mustMatch: m } = latestRef.current;
         dirtyRef.current = false;
-        void enqueueWrite(buildBody(a, m), { keepalive: true }).catch(() => {
+        void enqueueWrite(buildBody(a, m)).catch(() => {
           dirtyRef.current = true;
         });
       }
