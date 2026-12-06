@@ -103,6 +103,24 @@ const draft={display_name:'Taylor',birth_date:'1998-01-02',gender:'woman',city:'
     await page.goto(base+path,{waitUntil:'networkidle'});await page.locator('.phone').waitFor();if(await page.locator('.fb-legacy').count())throw Error('Legacy '+path);if(await page.locator('.fb-content').evaluate(e=>e.scrollWidth>e.clientWidth+1))throw Error('Overflow '+path);await capture('settings-'+label);
    }
   });
+  await check('Discovery preferences surfaces the must-match set and saves flag changes with their answers',async()=>{
+   settingsState.discovery.filterValues={diet:['vegetarian']};settingsState.discovery.nonNegotiables=['diet'];
+   await page.goto(base+'/app/preferences',{waitUntil:'networkidle'});
+   const summary=await page.locator('p').filter({hasText:'Your must matches:'}).textContent();if(!summary.includes('Diet'))throw Error('Must-match set not surfaced: '+summary);
+   const dietSwitch=page.getByRole('switch',{name:'Diet must match',exact:true});await dietSwitch.waitFor();if(await dietSwitch.getAttribute('aria-checked')!=='true')throw Error('Seeded must-match not shown checked');
+   await dietSwitch.click();await page.waitForFunction(()=>document.querySelector('[role="switch"][aria-label="Diet must match"]')?.getAttribute('aria-checked')==='false');
+   const alcohol=page.locator('fieldset.new-fieldset').filter({has:page.getByText('Alcohol',{exact:true})});
+   await alcohol.locator('.interest-chips button').first().click();
+   const alcoholSwitch=page.getByRole('switch',{name:'Alcohol must match',exact:true});
+   if(await alcoholSwitch.isDisabled())throw Error('Must-match stayed disabled after an answer exists');
+   await alcoholSwitch.click();
+   await page.getByRole('button',{name:'Save preferences',exact:true}).click();
+   const write=writes.filter(w=>w.p==='/api/settings').at(-1);
+   if(!write.auth||!write.body.discovery||!Array.isArray(write.body.discovery.nonNegotiables))throw Error('Must-match save missing discovery payload');
+   if(write.body.discovery.nonNegotiables.includes('diet')||!write.body.discovery.nonNegotiables.includes('alcohol'))throw Error('Wrong flags saved: '+JSON.stringify(write.body.discovery.nonNegotiables));
+   if(!write.body.discovery.filterValues?.diet?.includes('vegetarian')||!write.body.discovery.filterValues?.alcohol?.length)throw Error('Answers not saved alongside flags: '+JSON.stringify(write.body.discovery.filterValues));
+   await capture('preferences-must-matches');
+  });
   await check('Notification preferences save real toggles and do not advertise an unwired activity engine',async()=>{
    await page.goto(base+'/app/settings/notifications',{waitUntil:'networkidle'});const toggle=page.getByRole('switch',{name:'Likes',exact:true});await toggle.waitFor();await toggle.click();await page.waitForFunction(()=>document.querySelector('[role="switch"][aria-label="Likes"]')?.getAttribute('aria-checked')==='false');
    const write=writes.filter(w=>w.p==='/api/settings').at(-1);if(!write.auth||write.body.notifications.likeAlerts!==false)throw Error('Notification preference did not save');if(await page.getByRole('switch',{name:'Profile activity',exact:true}).count())throw Error('Unwired activity switch still offered');await capture('notification-settings');
