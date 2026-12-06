@@ -58,7 +58,15 @@ export function DiscoverScreen(){
   useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(null),3500);return()=>clearTimeout(id);},[notice]);
   async function swipe(choice:'like'|'pass'|'superlike'){
     if(!current||busy)return;memberTapFeedback();setBusy(true);setError(null);setNotice(null);
-    try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:current.id,choice});setIndex(i=>i+1);if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${current.name} can chat in Messages.`});else if(choice!=='pass')setNotice(choice==='superlike'?'Spark sent.':'Added to your likes.');}catch(e){setError(e instanceof Error?e.message:'Could not record your choice.');}finally{setBusy(false);}
+    try{const r=await memberRequest<{matched?:boolean;newlyMatched?:boolean}>('/api/likes',{profileId:current.id,choice});setIndex(i=>i+1);if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${current.name} can chat in Messages.`});else if(choice!=='pass')setNotice(choice==='superlike'?'Spark sent.':'Added to your likes.');
+      /* B11: the caption shows the SERVER's remaining quota — after a swipe it
+         must refetch (never local math). When the fresh list has actually
+         dropped the swiped profile, index 0 is the same card the stale
+         advance was showing; if the refetch fails or returns the list intact,
+         keep the stale-list advance as-is. */
+      const before=resource.data?.profiles.length??0;const fresh=await resource.reload();
+      const after=Array.isArray(fresh?.profiles)?fresh.profiles.length:before;
+      if(after<before)setIndex(0);}catch(e){setError(e instanceof Error?e.message:'Could not record your choice.');}finally{setBusy(false);}
   }
   async function sendNotedLike(p:DeckProfile,intent:'like'|'superlike',note:string,noteKind:'photo'|'prompt'|'bio',notePhotoIndex:number|null){
     if(busy)return;memberTapFeedback();setBusy(true);setError(null);setNotice(null);
@@ -66,6 +74,9 @@ export function DiscoverScreen(){
       setNoteFor(null);setIndex(i=>i+1);
       if(r.matched)showToast({tone:'success',title:r.newlyMatched?'It’s a match!':'You’re already matched',body:`You and ${p.name} can chat in Messages.`});
       else setNotice(intent==='superlike'?'Spark sent with your note.':'Like sent with your note.');
+      const before=resource.data?.profiles.length??0;const fresh=await resource.reload();
+      const after=Array.isArray(fresh?.profiles)?fresh.profiles.length:before;
+      if(after<before)setIndex(0);
     }catch(e){setError(e instanceof Error?e.message:'Could not send your like.');}
     finally{setBusy(false);}
   }
