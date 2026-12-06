@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { CheckIcon } from "@/components/icons";
@@ -8,11 +8,12 @@ import { StepShell } from "@/components/onboarding/step-shell";
 import {
   PREFERENCE_REGISTRY,
   PUBLIC_FILTER_KEYS,
+  isPublicFilterKey,
   ONBOARDING_GATE_SKIP_KEY,
   ONBOARDING_GATE_SKIP_VALUE,
   ONBOARDING_GATE_MIN_MUST_MATCH,
 } from "@/lib/vault-schema";
-import { getAccessToken } from "@/lib/supabase/browser";
+import { createSupabaseBrowserClient, getAccessToken } from "@/lib/supabase/browser";
 
 /**
  * The Onboarding Non-Negotiables Gate (DECISIONS.md #5).
@@ -28,6 +29,14 @@ import { getAccessToken } from "@/lib/supabase/browser";
  *    non-negotiable flags   discovery.nonNegotiables, merge-validated server-side)
  * The onboarding completion route is deliberately NOT involved (it must never
  * write filter or vault data).
+ *
+ * A9 draft autosave: mid-screen selections persist through the SAME ruled
+ * settings write — debounced, single-flight and serialized — and come back
+ * from GET /api/settings after a reload, Back/Forward remount, navigation
+ * away or an interrupted session. Selections are never written to browser
+ * storage (search choices may reveal health, religion or orientation — the
+ * standing filters.ts ruling), so the authenticated settings row is the only
+ * draft store.
  */
 
 const CONTINUE_HINT =
@@ -69,6 +78,219 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /* --- A9 autosave: one serialized writer for every settings write -------- */
+  const AUTOSAVE_DEBOUNCE_MS = 400;
+  /** True once the member interacted — hydration must never clobber a pick. */
+  const touchedRef = useRef(false);
+  /** Mirror of the latest rendered state, for writers that outlive a render. */
+  const latestRef = useRef({ answers, mustMatch });
+  /** Latest state not yet handed to the write chain. */
+  const dirtyRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** All writes run strictly in order — a stale autosave can never land
+      after (and overwrite) a newer Continue/Skip/hydration-era write. The
+      chain itself never rejects (serialization must survive a failure), so
+      it can NOT be the failure signal: flush awaits this latest run instead,
+      which settles only when that write actually succeeded. */
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
+  const lastRunRef = useRef<Promise<void>>(Promise.resolve());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    latestRef.current = { answers, mustMatch };
+  }, [answers, mustMatch]);
+
+  const buildBody = useCallback((a: Record<string, string>, m: string[]) => {
+    const filterValues: Record<string, string[]> = {};
+    for (const key of Object.keys(a)) filterValues[key] = [a[key]];
+    return { discovery: { filterValues, nonNegotiables: m } };
+  }, []);
+
+  /** POST /api/settings with one silent token refresh and one retry on
+      transport/upstream errors — the flow's postWithRetry contract.
+      Every write is issued with `keepalive` so a request that has already
+      started survives pagehide (refresh, navigation away, tab close)
+      instead of being cancelled with the page — the exit handler therefore
+      never has to re-send an in-flight write, which is what would create
+      duplicate writes. Bodies are far below the keepalive byte cap. */
+  const sendSettings = useCallback(async (body: unknown): Promise<void> => {
+    const attempt = async (): Promise<Response> => {
+      const token = await getAccessToken().catch(() => null);
+      return fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+        keepalive: true,
+      });
+    };
+    let lastError: unknown = null;
+    for (let round = 0; round < 2; round++) {
+      let res: Response;
+      try {
+        res = await attempt();
+      } catch (e) {
+        lastError = e; // transport failure — one retry
+        await new Promise((r) => setTimeout(r, 1300));
+        continue;
+      }
+      if (res.status === 401 && round === 0) {
+        await createSupabaseBrowserClient().auth.refreshSession().catch(() => undefined);
+        continue; // one silent refresh, one retry
+      }
+      if (res.status >= 500 || res.status === 502 || res.status === 503 || res.status === 504) {
+        lastError = new Error(`Upstream error (${res.status})`);
+        await new Promise((r) => setTimeout(r, 1300));
+        continue; // one retry on upstream errors
+      }
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(json?.error ?? "Could not save. Press the button to try again.");
+      }
+      return; // success
+    }
+    throw lastError instanceof Error ? lastError : new Error("Network failure");
+  }, []);
+
+  /** Enqueue one write on the serialized chain. The returned promise still
+      rejects so callers can surface the failure, while the chain itself
+      never breaks — and `lastRunRef` always points at the most recent run
+      so flush can await that run's real outcome (pending or failed), not
+      the chain's swallowing wrapper. */
+  const enqueueWrite = useCallback(
+    (body: unknown): Promise<void> => {
+      const run = chainRef.current.then(() => sendSettings(body));
+      chainRef.current = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      lastRunRef.current = run;
+      return run;
+    },
+    [sendSettings],
+  );
+
+  /** Send the latest state if anything is unsaved, then await every queued
+      write. Throws when the state could not be persisted (re-dirtied so the
+      next tick, Continue or Skip retries it). With nothing dirty it awaits
+      the latest enqueued run directly: a failed or still-pending autosave
+      can never read as success, so Continue never advances on an unconfirmed
+      save. */
+  const flush = async (): Promise<void> => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (dirtyRef.current) {
+      const { answers: a, mustMatch: m } = latestRef.current;
+      dirtyRef.current = false;
+      try {
+        await enqueueWrite(buildBody(a, m));
+      } catch (e) {
+        dirtyRef.current = true;
+        if (mountedRef.current) setError(e instanceof Error ? e.message : "Could not save. Press the button to try again.");
+        throw e;
+      }
+    } else {
+      try {
+        await lastRunRef.current;
+      } catch (e) {
+        dirtyRef.current = true;
+        if (mountedRef.current) setError(e instanceof Error ? e.message : "Could not save. Press the button to try again.");
+        throw e;
+      }
+    }
+    if (mountedRef.current) setError(null);
+  };
+
+  const scheduleWrite = () => {
+    touchedRef.current = true;
+    dirtyRef.current = true;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      void flush().catch(() => {
+        /* failure already surfaced through setError inside flush */
+      });
+    }, AUTOSAVE_DEBOUNCE_MS);
+  };
+
+  /* Recover selections from the ruled server draft. Runs before the member
+     can interact (touchedRef guard), validates every value against the
+     registry, and never restores a flag without its answer. */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const token = await getAccessToken().catch(() => null);
+      if (!token || !alive) return;
+      type SettingsPayload = {
+        discovery?: { filterValues?: Record<string, unknown>; nonNegotiables?: unknown };
+      };
+      let json: SettingsPayload | null = null;
+      try {
+        const res = await fetch("/api/settings", { headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok || !alive) return;
+        json = (await res.json()) as SettingsPayload;
+      } catch {
+        return; // offline/failed recovery keeps the empty start; Continue still saves
+      }
+      if (!alive || touchedRef.current || !json?.discovery) return;
+      const rawValues = json.discovery.filterValues ?? {};
+      const rawFlags: unknown[] = Array.isArray(json.discovery.nonNegotiables)
+        ? json.discovery.nonNegotiables
+        : [];
+      const restoredAnswers: Record<string, string> = {};
+      for (const [key, value] of Object.entries(rawValues)) {
+        if (!isPublicFilterKey(key)) continue; // never the skip marker or unknown keys
+        // The gate records exactly one answer per key: only a single-element
+        // stored set round-trips (multi-value panel sets stay server-side).
+        if (Array.isArray(value) && value.length === 1 && typeof value[0] === "string") {
+          const def = PREFERENCE_REGISTRY[key];
+          if ((def.values as readonly string[]).includes(value[0])) restoredAnswers[key] = value[0];
+        }
+      }
+      const restoredMust = rawFlags.filter(
+        (key): key is string => typeof key === "string" && Boolean(restoredAnswers[key]),
+      );
+      if (!alive || touchedRef.current) return;
+      if (Object.keys(restoredAnswers).length || restoredMust.length) {
+        setAnswers(restoredAnswers);
+        setMustMatch(restoredMust);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /* Flush on page exit (refresh, navigation away, tab close) and when the
+     gate unmounts (Back to an earlier step) so a pick made in the debounce
+     window is never dropped. A write that already started is safe on its
+     own — every settings write is issued with `keepalive` — so the exit
+     handler only needs to enqueue state that was still sitting in the
+     debounce, which keeps exit from ever producing a duplicate write. */
+  useEffect(() => {
+    mountedRef.current = true;
+    const flushOnExit = () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      if (dirtyRef.current) {
+        const { answers: a, mustMatch: m } = latestRef.current;
+        dirtyRef.current = false;
+        void enqueueWrite(buildBody(a, m)).catch(() => {
+          dirtyRef.current = true;
+        });
+      }
+    };
+    window.addEventListener("pagehide", flushOnExit);
+    return () => {
+      window.removeEventListener("pagehide", flushOnExit);
+      mountedRef.current = false;
+      flushOnExit();
+    };
+  }, [buildBody, enqueueWrite]);
+
   /* Groups in registry order: first appearance of each category wins, keys
      keep their registry order inside the group. */
   const groups = useMemo(() => {
@@ -91,15 +313,19 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
 
   const pick = (key: string, value: string) => {
     setError(null);
-    setAnswers((prev) => ({ ...prev, [key]: value }));
+    const nextAnswers = { ...answers, [key]: value };
+    setAnswers(nextAnswers);
+    latestRef.current = { answers: nextAnswers, mustMatch };
+    scheduleWrite();
   };
 
   const toggleMustMatch = (key: string) => {
     if (!answers[key]) return;
     setError(null);
-    setMustMatch((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
-    );
+    const nextMust = mustMatch.includes(key) ? mustMatch.filter((k) => k !== key) : [...mustMatch, key];
+    setMustMatch(nextMust);
+    latestRef.current = { answers, mustMatch: nextMust };
+    scheduleWrite();
   };
 
   const bearerHeaders = async (): Promise<Record<string, string>> => {
@@ -144,14 +370,12 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
       }
       await postJson("/api/profile/me", profileBody);
       /* 6b — the same answers become match-any selections and the marked keys
-         become non-negotiables through the existing /api/settings path. A
-         gated member by definition has zero stored flags, so sending the
-         gate's flags replaces an empty set, never a member's panel choices. */
-      const filterValues: Record<string, string[]> = {};
-      for (const key of Object.keys(answers)) filterValues[key] = [answers[key]];
-      await postJson("/api/settings", {
-        discovery: { filterValues, nonNegotiables: mustMatch },
-      });
+         become non-negotiables through the existing /api/settings path. The
+         serialized autosave chain owns this write: flush whatever the debounce
+         still holds so Continue can never race — or duplicate — a queued
+         autosave of the same full state. nonNegotiables replaces wholesale
+         server-side, so the gate's flags always land exactly as marked. */
+      await flush();
       finish();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save. Press the button to try again.");
@@ -164,12 +388,29 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
     setBusy(true);
     setError(null);
     try {
-      /* Skipping sets ZERO non-negotiables and zero selections — only the
-         reserved flow-state marker, so the deck route knows the member saw
-         this gate and chose to browse without filters (ruling 2026-11-29). */
-      await postJson("/api/settings", {
-        discovery: { filterValues: { [ONBOARDING_GATE_SKIP_KEY]: [ONBOARDING_GATE_SKIP_VALUE] } },
-      });
+      if (mode === "step") {
+        /* Skipping sets ZERO non-negotiables and zero selections — only the
+           reserved flow-state marker, so the deck route knows the member saw
+           this gate and chose to browse without filters (ruling 2026-11-29).
+           A9: an autosave may already hold this member's picks in the settings
+           row, so the zeroing rides in the same ruled request — serialized on
+           the write chain, superseding any queued pick. Standalone members
+           keep standing panel choices: their skip only adds the marker. */
+        if (timerRef.current) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        dirtyRef.current = false; // the zeroing write supersedes queued picks
+        const filterValues: Record<string, string[]> = {
+          [ONBOARDING_GATE_SKIP_KEY]: [ONBOARDING_GATE_SKIP_VALUE],
+        };
+        for (const key of Object.keys(latestRef.current.answers)) filterValues[key] = [];
+        await enqueueWrite({ discovery: { filterValues, nonNegotiables: [] } });
+      } else {
+        await postJson("/api/settings", {
+          discovery: { filterValues: { [ONBOARDING_GATE_SKIP_KEY]: [ONBOARDING_GATE_SKIP_VALUE] } },
+        });
+      }
       finish();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save. Press the button to try again.");
