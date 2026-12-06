@@ -121,6 +121,12 @@ async function readDiscovery(request: Request) {
   let viewerProfileCity = "";
   let viewerProfileRegion = "";
   const hiddenIds = new Set<string>();
+  /* Blocks and the viewer's own swipes both feed hiddenIds, but the ruling
+     H3 empty state must tell them apart: a blocked member is gone for good,
+     while a swiped card is a card this member already acted on — Reset deck
+     brings passes back, so exhaustion-by-swiping is the soft "That's everyone"
+     empty, never the non-negotiable hard empty. */
+  const blockedIds = new Set<string>();
   /* The viewer is already resolved above, so the personalisation block runs
      unconditionally. It used to be gated on the presence of a Bearer header,
      which silently skipped blocks, swipes and preferences for any member
@@ -152,7 +158,9 @@ async function readDiscovery(request: Request) {
         .from(blockedUsers)
         .where(or(eq(blockedUsers.blockerId, viewerId), eq(blockedUsers.blockedId, viewerId)));
       for (const b of blocks) {
-        hiddenIds.add(b.blockerId === viewerId ? b.blockedId : b.blockerId);
+        const other = b.blockerId === viewerId ? b.blockedId : b.blockerId;
+        blockedIds.add(other);
+        hiddenIds.add(other);
       }
 
       /* No silent recycling: every profile this member already swiped
@@ -479,9 +487,12 @@ async function readDiscovery(request: Request) {
     hideDistance: boolean;
     hideActiveStatus: boolean;
   }> = [];
+  /* Cards this member's own swipes hide (everything else in PASS ONE already
+     said no) — kept out of the deck but counted for the ruling H3 test. */
+  const swipedRoomIds = new Set<string>();
   for (const row of rows) {
     if (viewerId && row.id === viewerId) continue;
-    if (hiddenIds.has(row.id)) continue;
+    if (blockedIds.has(row.id)) continue;
     const dp = (row as { discoverPrivacy?: string }).discoverPrivacy ?? "everyone";
     if (!["everyone", "verified", "unvaccinated"].includes(dp)) continue;
     if (dp === "verified" && !viewerVerified) continue;
@@ -489,6 +500,10 @@ async function readDiscovery(request: Request) {
     const priv = privByUser.get(row.id);
     if (priv?.discoveryPaused) continue;
     if (priv?.incognito && !(viewerId && (admirerIds.has(row.id) || mutualIds.has(row.id)))) {
+      continue;
+    }
+    if (hiddenIds.has(row.id)) {
+      swipedRoomIds.add(row.id);
       continue;
     }
     visible.push({
@@ -580,18 +595,28 @@ async function readDiscovery(request: Request) {
   const softOnlyKeys = Object.keys(viewerFilterValues).filter((k) => !viewerNonNegotiables.includes(k));
   const hasPreferences = viewerNonNegotiables.length > 0 || Object.keys(viewerFilterValues).length > 0;
   let nnSatisfying = 0;
+  let nnSatisfyingRoom = 0;
   let matchedCount = 0;
   if (hasPreferences) {
-    for (const { row } of visible) {
-      const hardOk = viewerNonNegotiables.every((key) => {
+    const hardOk = (row: (typeof rows)[number]) =>
+      viewerNonNegotiables.every((key) => {
         const answers = candidateAnswers(row, key);
         return answers.length > 0 && answers.some((a) => (viewerFilterValues[key] ?? []).includes(a));
       });
-      if (!hardOk) continue;
+    for (const { row } of visible) {
+      if (!hardOk(row)) continue;
       nnSatisfying++;
       if (softOnlyKeys.some((key) => candidateAnswers(row, key).some((a) => viewerFilterValues[key].includes(a)))) {
         matchedCount++;
       }
+    }
+    /* Ruling H3 judges the room, not the deck: a card this member already
+       swiped still proves someone nearby matches the non-negotiables, so
+       exhaustion-by-swiping must fall through to the soft empty (Reset deck
+       brings passes back) instead of the hard "nobody matches" state. */
+    nnSatisfyingRoom = nnSatisfying;
+    for (const row of rows) {
+      if (swipedRoomIds.has(row.id) && hardOk(row)) nnSatisfyingRoom++;
     }
   }
 
@@ -612,8 +637,10 @@ async function readDiscovery(request: Request) {
 
   /* Ruling H3: zero candidates satisfy all non-negotiables => dedicated empty
      state. The deck stays empty and no filter is ever relaxed; the notice copy
-     is fixed (approved) and the UI attaches its invite/share CTA to the flag. */
-  if (viewerNonNegotiables.length > 0 && nnSatisfying === 0) {
+     is fixed (approved) and the UI attaches its invite/share CTA to the flag.
+     Evaluated over nnSatisfyingRoom — the viewer's own swipes never trigger
+     it (see the swipedRoomIds note above). */
+  if (viewerNonNegotiables.length > 0 && nnSatisfyingRoom === 0) {
     return Response.json({
       profiles: [],
       facets,
