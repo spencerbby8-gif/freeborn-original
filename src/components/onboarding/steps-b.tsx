@@ -48,7 +48,7 @@ function SafetyPanel({ values }: { values: string[] }) {
   );
 }
 
-export function AboutStep({ stepIndex, totalSteps, draft, onBack, onSave, pending, saveStatus }: StepProps) {
+export function AboutStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraftPatch, pending, saveStatus }: StepProps) {
   const [bio, setBio] = useState(draft.bio);
   const [language,setLanguage]=useState(draft.language??"");
   const [religion,setReligion]=useState(draft.religion??"");
@@ -108,6 +108,7 @@ export function AboutStep({ stepIndex, totalSteps, draft, onBack, onSave, pendin
         counter={{ value: bio.length, max: 500 }}
         onChange={(e) => {
           setBio(e.target.value.slice(0, 500));
+          onDraftPatch?.({ bio: e.target.value.slice(0, 500) });
           if (errors.bio) setErrors((prev) => ({ ...prev, bio: "" }));
         }}
       />
@@ -117,7 +118,10 @@ export function AboutStep({ stepIndex, totalSteps, draft, onBack, onSave, pendin
           label="Occupation"
           placeholder="Pick or type your own"
           value={occupation}
-          onChange={setOccupation}
+          onChange={(v) => {
+            setOccupation(v);
+            onDraftPatch?.({ occupation: v });
+          }}
           options={occupationOptions}
           hint={onboardingFieldHints.occupation}
           optional
@@ -126,23 +130,26 @@ export function AboutStep({ stepIndex, totalSteps, draft, onBack, onSave, pendin
           label="Education"
           placeholder="Pick or type your own"
           value={education}
-          onChange={setEducation}
+          onChange={(v) => {
+            setEducation(v);
+            onDraftPatch?.({ education: v });
+          }}
           options={educationOptions}
           hint={onboardingFieldHints.education}
           optional
         />
-      <ComboField label="Language" value={language} onChange={setLanguage} options={languageOptions} optional hint="Optional. Share the language you’re most comfortable using."/>
-      <ComboField label="Faith & beliefs" value={religion} onChange={setReligion} options={religionOptions} optional hint="Optional. Only share what you want on your profile."/>
+      <ComboField label="Language" value={language} onChange={(v)=>{setLanguage(v);onDraftPatch?.({language:v});}} options={languageOptions} optional hint="Optional. Share the language you’re most comfortable using."/>
+      <ComboField label="Faith & beliefs" value={religion} onChange={(v)=>{setReligion(v);onDraftPatch?.({religion:v});}} options={religionOptions} optional hint="Optional. Only share what you want on your profile."/>
       </div>
 
-      <fieldset className="setup-chip-group"><legend className="setup-label">COVID-19 vaccination <span>Optional</span></legend><p className="setup-field-hint">Self-reported for profile details and filters, not medically verified. No health badge is issued. You can keep this private.</p><div className="option-list">{vaxOptions.map(o=><button key={o.value} type="button" className={`option-card ${vaccinationStatus===o.value?'selected':''}`} onClick={()=>setVaccinationStatus(o.value)} aria-pressed={vaccinationStatus===o.value}><span className="option-text"><b>{o.label}</b><small>{o.caption}</small></span><CheckIcon className="option-check" size={20}/></button>)}</div></fieldset>
+      <fieldset className="setup-chip-group"><legend className="setup-label">COVID-19 vaccination <span>Optional</span></legend><p className="setup-field-hint">Self-reported for profile details and filters, not medically verified. No health badge is issued. You can keep this private.</p><div className="option-list">{vaxOptions.map(o=><button key={o.value} type="button" className={`option-card ${vaccinationStatus===o.value?'selected':''}`} onClick={()=>{setVaccinationStatus(o.value);onDraftPatch?.({vaccinationStatus:o.value});}} aria-pressed={vaccinationStatus===o.value}><span className="option-text"><b>{o.label}</b><small>{o.caption}</small></span><CheckIcon className="option-check" size={20}/></button>)}</div></fieldset>
     </StepShell>
   );
 }
 
 /* --- 6 · Your vibe (lifestyle + interests, one screen) ---------------------- */
 
-export function VibeStep({ stepIndex, totalSteps, draft, onBack, onSave, pending, saveStatus }: StepProps) {
+export function VibeStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraftPatch, pending, saveStatus }: StepProps) {
   const [lifestyle, setLifestyle] = useState<string[]>(draft.lifestyle_preferences);
   const [interests, setInterests] = useState<string[]>(draft.interests);
   const [error, setError] = useState<string | null>(null);
@@ -189,6 +196,7 @@ export function VibeStep({ stepIndex, totalSteps, draft, onBack, onSave, pending
         value={lifestyle}
         onChange={(next) => {
           setLifestyle(next);
+          onDraftPatch?.({ lifestyle_preferences: next });
           if (error) setError(null);
         }}
         max={8}
@@ -202,6 +210,7 @@ export function VibeStep({ stepIndex, totalSteps, draft, onBack, onSave, pending
         value={interests}
         onChange={(next) => {
           setInterests(next);
+          onDraftPatch?.({ interests: next });
           if (error) setError(null);
         }}
         max={10}
@@ -257,7 +266,7 @@ async function processPhoto(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.75);
 }
 
-export function PhotosStep({ stepIndex, totalSteps, draft, onBack, onSave, pending, saveStatus }: StepProps) {
+export function PhotosStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraftPatch, pending, saveStatus }: StepProps) {
   const [photos, setPhotos] = useState<OnboardingDraft["photos"]>(draft.photos);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -265,20 +274,26 @@ export function PhotosStep({ stepIndex, totalSteps, draft, onBack, onSave, pendi
   const [inputKey, setInputKey] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
 
+  /** Every grid mutation flows through here so the debounced autosave keeps
+   * the server draft in step with the screen — a reload mid-build restores
+   * the set (A3), exactly like Continue would have saved it. */
+  const applyPhotos = (next: OnboardingDraft["photos"]) => {
+    setPhotos(next);
+    onDraftPatch?.({ photos: next });
+  };
+
   /** Live capture lands as an already 4:5-cropped JPEG — straight into the grid. */
   const handleCapture = (dataUrl: string) => {
     setCameraOpen(false);
-    setPhotos((prev) => {
-      if (prev.length >= MAX_PHOTOS) return prev;
-      let next = [
-        ...prev,
-        { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, src: dataUrl, isCover: false },
-      ];
-      if (!next.some((p) => p.isCover) && next.length) {
-        next = next.map((p, i) => ({ ...p, isCover: i === 0 }));
-      }
-      return next;
-    });
+    if (photos.length >= MAX_PHOTOS) return;
+    let next = [
+      ...photos,
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, src: dataUrl, isCover: false },
+    ];
+    if (!next.some((p) => p.isCover) && next.length) {
+      next = next.map((p, i) => ({ ...p, isCover: i === 0 }));
+    }
+    applyPhotos(next);
   };
 
   const addFiles = async (files: FileList | null) => {
@@ -293,13 +308,11 @@ export function PhotosStep({ stepIndex, totalSteps, draft, onBack, onSave, pendi
         const src = await processPhoto(file);
         processed.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, src, isCover: false });
       }
-      setPhotos((prev) => {
-        let next = [...prev, ...processed];
-        if (!next.some((p) => p.isCover) && next.length) {
-          next = next.map((p, i) => ({ ...p, isCover: i === 0 }));
-        }
-        return next;
-      });
+      let next = [...photos, ...processed];
+      if (!next.some((p) => p.isCover) && next.length) {
+        next = next.map((p, i) => ({ ...p, isCover: i === 0 }));
+      }
+      applyPhotos(next);
     } catch {
       setError("That image couldn't be processed. Try a different photo.");
     } finally {
@@ -309,26 +322,23 @@ export function PhotosStep({ stepIndex, totalSteps, draft, onBack, onSave, pendi
   };
 
   const move = (index: number, dir: -1 | 1) => {
-    setPhotos((prev) => {
-      const next = [...prev];
-      const target = index + dir;
-      if (target < 0 || target >= next.length) return prev;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
+    const next = [...photos];
+    const target = index + dir;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    applyPhotos(next);
   };
 
   const setCover = (id: string) =>
-    setPhotos((prev) => prev.map((p) => ({ ...p, isCover: p.id === id })));
+    applyPhotos(photos.map((p) => ({ ...p, isCover: p.id === id })));
 
-  const remove = (id: string) =>
-    setPhotos((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      if (next.length && !next.some((p) => p.isCover)) {
-        next[0] = { ...next[0], isCover: true };
-      }
-      return next;
-    });
+  const remove = (id: string) => {
+    const next = photos.filter((p) => p.id !== id);
+    if (next.length && !next.some((p) => p.isCover)) {
+      next[0] = { ...next[0], isCover: true };
+    }
+    applyPhotos(next);
+  };
 
   const handleContinue = (e?: FormEvent) => {
     e?.preventDefault();
