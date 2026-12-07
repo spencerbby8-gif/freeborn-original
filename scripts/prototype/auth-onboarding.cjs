@@ -81,6 +81,44 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
    }await capture('step-seven-top');
    await page.getByRole('button',{name:'Back',exact:true}).click();await page.locator('[data-onboarding-step="6"]').waitFor();if(await page.locator('.fb-content').evaluate(e=>e.scrollTop)>1)throw Error('Back retained scroll');
   });
+  await check('A3: mid-screen picks autosave once with autosave:true, never advance, and survive reload',async()=>{
+   // Audit A3 (red→green): choices made before Continue must persist — one
+   // coalesced PATCH tagged autosave:true, the authoritative Continue save
+   // untagged, and a reload rehydrates the picks from the server draft.
+   step='interests';stepDraft=structuredClone(draft);
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
+   await group().locator('button.setup-chip[aria-pressed="false"]').first().waitFor();
+   const before=writes.length;
+   const labels=[];
+   for(let i=0;i<2;i++){const chip=group().locator('button.setup-chip[aria-pressed="false"]').first();labels.push((await chip.innerText()).trim());await chip.click();}
+   await page.waitForTimeout(900);
+   const posts=writes.slice(before).filter(w=>w.p==='/api/onboarding');
+   if(posts.length!==1)throw Error('expected one coalesced autosave, got '+posts.length+': '+JSON.stringify(posts.map(w=>w.body)));
+   const body=posts[0].body;
+   if(body.autosave!==true)throw Error('autosave flag missing: '+JSON.stringify(body));
+   if(body.step!=='interests')throw Error('autosave step wrong: '+body.step);
+   if(!Array.isArray(body.patch?.interests)||body.patch.interests.length!==5||!labels.every(l=>body.patch.interests.includes(l)))throw Error('picks missing from patch: '+JSON.stringify(body.patch));
+   if(!posts[0].auth)throw Error('autosave missing bearer');
+   if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==5)throw Error('screen lost picks before reload');
+   await capture('a3-autosave-queued');
+   await page.reload({waitUntil:'networkidle'});
+   await group().locator('button.setup-chip[aria-pressed="true"]').first().waitFor();
+   if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==5)throw Error('reload did not restore the picks');
+   await capture('a3-autosave-reload');
+   // Continue stays the authoritative, untagged save of the same state.
+   const n2=writes.length;
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.locator('[data-onboarding-step="7"]').waitFor();
+   const cont=writes.slice(n2).find(w=>w.p==='/api/onboarding');
+   if(!cont)throw Error('Continue never saved');
+   if(cont.body.autosave!==undefined)throw Error('Continue must not be an autosave: '+JSON.stringify(cont.body));
+   if(cont.body.step!=='interests'||cont.body.patch?.interests?.length!==5)throw Error('Continue patch wrong: '+JSON.stringify(cont.body));
+   // Leave a step-6 entry on the history top: the next check's browser-Back
+   // pops back to "Find your kind of people." exactly as before this check.
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   await page.locator('[data-onboarding-step="6"]').waitFor();
+  });
   await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
    step='values';settingsState={filterValues:{},nonNegotiables:[]};
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});

@@ -548,13 +548,30 @@ export async function applyStepPatch(
   email: string,
   step: OnboardingStepName,
   patch: Partial<OnboardingDraft>,
-  supabaseOverride?: SbClient
+  supabaseOverride?: SbClient,
+  options?: {
+    /**
+     * false = AUTOSAVE: persist the patch's fields and every step side effect
+     * (location, preferences, photos) WITHOUT touching onboarding_step or
+     * onboarding_stage — the flow only advances on an explicit Continue.
+     * Audit A3: mid-screen selections must survive a reload, and an autosave
+     * must never mark a step complete.
+     */
+    advance?: boolean;
+  }
 ): Promise<OnboardingStepName> {
   const supabase = supabaseOverride ?? (await createSupabaseServerClient());
+  const advance = options?.advance !== false;
   const stepIndex = STEP_ORDER.indexOf(step);
   const nextStep = STEP_ORDER[Math.min(stepIndex + 1, STEP_ORDER.length - 1)];
 
-  const profilePatch: Record<string, unknown> = { onboarding_step: nextStep };
+  const profilePatch: Record<string, unknown> = {};
+  if (advance) {
+    profilePatch.onboarding_step = nextStep;
+    if (stepIndex >= STEP_ORDER.indexOf("identity")) {
+      profilePatch.onboarding_stage = "profile_setup";
+    }
+  }
   const has = (key: keyof OnboardingDraft) => patch[key] !== undefined;
 
   if (has("display_name")) profilePatch.display_name = patch.display_name;
@@ -575,10 +592,6 @@ export async function applyStepPatch(
     profilePatch.lifestyle_preferences = patch.lifestyle_preferences;
   if (has("deal_breakers")) profilePatch.deal_breakers = patch.deal_breakers;
 
-  if (stepIndex >= STEP_ORDER.indexOf("identity")) {
-    profilePatch.onboarding_stage = "profile_setup";
-  }
-
   // Persist photos BEFORE the profile update so the step only advances once
   // the photo set is stored and verified — a failed save must not mark the
   // step complete or lose photos silently.
@@ -594,8 +607,12 @@ export async function applyStepPatch(
     await savePhotos(supabase, userId, patch.photos ?? []);
   }
 
-  const { error: profileError } = await supabase.from("user_profiles").update(profilePatch).eq("id", userId);
-  if (profileError) throw new Error(`Could not save onboarding profile: ${profileError.message}`);
+  // An autosave of a photos-only (or otherwise field-less) patch carries no
+  // profile columns — skip the UPDATE entirely (an empty SET is invalid).
+  if (Object.keys(profilePatch).length > 0) {
+    const { error: profileError } = await supabase.from("user_profiles").update(profilePatch).eq("id", userId);
+    if (profileError) throw new Error(`Could not save onboarding profile: ${profileError.message}`);
+  }
 
   if (has("city") || has("region") || has("location_source") || has("latitude")) {
     const { error: locationError } = await supabase.from("user_private_locations").upsert(
@@ -675,7 +692,7 @@ export async function applyStepPatch(
     }
   }
 
-  return nextStep;
+  return advance ? nextStep : step;
 }
 
 /* --- completion -------------------------------------------------------------- */

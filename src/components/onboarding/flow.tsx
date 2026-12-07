@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Wordmark } from "@/components/wordmark";
 import { VerifyBadge } from "@/components/verify-badge";
 import {
@@ -44,6 +44,52 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
   const [celebrating, setCelebrating] = useState(false);
 
   const currentStep = STEP_ORDER[stepIndex];
+
+  /* A3 — debounced draft autosave. Every mid-screen change queues a PATCH of
+     the current step's fields with `autosave:true`; the server persists them
+     WITHOUT advancing onboarding_step, so a reload restores the picks and a
+     half-finished screen can never mark itself complete. Best-effort by
+     design: failures stay silent and Continue remains the authoritative save
+     (it cancels any queued autosave and awaits any in-flight one first, so
+     the two can never race the same step). */
+  const pendingRef = useRef(false);
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autosaveSeq = useRef(0);
+  const autosaveInFlight = useRef<Promise<void> | null>(null);
+
+  const queueAutosave = (step: OnboardingStepName, patch: Partial<OnboardingDraft>) => {
+    // Never let an autosave overwrite saved draft data with empty values —
+    // clearing a field mid-edit must not persist a wipe.
+    const usable: Partial<OnboardingDraft> = {};
+    for (const [key, value] of Object.entries(patch) as Array<[keyof OnboardingDraft, unknown]>) {
+      if (value === undefined || value === "") continue;
+      if (Array.isArray(value) && value.length === 0) continue;
+      (usable as Record<string, unknown>)[key] = value;
+    }
+    if (Object.keys(usable).length === 0) return;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    const seq = ++autosaveSeq.current;
+    autosaveTimer.current = setTimeout(() => {
+      autosaveTimer.current = null;
+      if (seq !== autosaveSeq.current || pendingRef.current) return;
+      autosaveInFlight.current = (async () => {
+        try {
+          const token = await getAccessToken();
+          await fetch("/api/onboarding", {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ step, patch: usable, autosave: true }),
+          });
+        } catch {
+          /* best-effort draft persistence — Continue reports real failures */
+        }
+      })();
+    }, 700);
+  };
 
   const goToStep = (index: number) => {
     const target = Math.max(0, Math.min(index, TOTAL_STEPS - 1));
@@ -102,6 +148,17 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
   };
 
   const saveAndAdvance = async (step: OnboardingStepName, patch: Partial<OnboardingDraft>) => {
+    // A queued or in-flight autosave must never race the authoritative save.
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    autosaveSeq.current += 1;
+    if (autosaveInFlight.current) {
+      await autosaveInFlight.current.catch(() => {});
+      autosaveInFlight.current = null;
+    }
+    pendingRef.current = true;
     setPending(true);
     setSaveStatus("Saving…");
     setFlowError(null);
@@ -193,6 +250,7 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
       setSaveStatus("Save error");
       setFlowError("The preview server blinked for a moment and the save didn't land. Press Continue once more. Nothing was lost.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   };
@@ -203,6 +261,9 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
     draft,
     onBack: handleBack,
     onSave: (patch: Partial<OnboardingDraft>) => saveAndAdvance(currentStep, patch),
+    onDraftPatch: (patch: Partial<OnboardingDraft>) => {
+      if (!pendingRef.current) queueAutosave(currentStep, patch);
+    },
     pending,
     saveStatus,
   };

@@ -24,6 +24,8 @@ export type StepProps = {
   draft: OnboardingDraft;
   onBack: () => void;
   onSave: (patch: Partial<OnboardingDraft>) => void;
+  /** A3: mid-screen draft persistence (debounced autosave, never advances). */
+  onDraftPatch?: (patch: Partial<OnboardingDraft>) => void;
   pending?: boolean;
   saveStatus?: string;
 };
@@ -96,7 +98,7 @@ export function WelcomeStep({
 
 /* --- 2 · Identity ---------------------------------------------------------- */
 
-export function IdentityStep({ stepIndex, totalSteps, draft, onBack, onSave, pending, saveStatus }: StepProps) {
+export function IdentityStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraftPatch, pending, saveStatus }: StepProps) {
   const [displayName, setDisplayName] = useState(draft.display_name);
   const [birthDate, setBirthDate] = useState(draft.birth_date);
   const [gender, setGender] = useState(draft.gender);
@@ -137,6 +139,7 @@ export function IdentityStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         counter={{ value: displayName.length, max: 30 }}
         onChange={(e) => {
           setDisplayName(e.target.value);
+          onDraftPatch?.({ display_name: e.target.value.trim() });
           if (errors.display_name) setErrors((prev) => ({ ...prev, display_name: "" }));
         }}
       />
@@ -147,6 +150,9 @@ export function IdentityStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         hint={onboardingFieldHints.birth_date}
         onChange={(val) => {
           setBirthDate(val);
+          // A partial date is rejected by the server's strict age gate — the
+          // autosave silently retries once the full date is chosen.
+          onDraftPatch?.({ birth_date: val });
           if (errors.birth_date) setErrors((prev) => ({ ...prev, birth_date: "" }));
         }}
       />
@@ -156,6 +162,7 @@ export function IdentityStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         value={gender}
         onChange={(val) => {
           setGender(val);
+          onDraftPatch?.({ gender: val });
           if (errors.gender) setErrors((prev) => ({ ...prev, gender: "" }));
         }}
         options={genderOptions}
@@ -168,7 +175,7 @@ export function IdentityStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
 
 /* --- 3 · Location ----------------------------------------------------------- */
 
-export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pending, saveStatus }: StepProps) {
+export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraftPatch, pending, saveStatus }: StepProps) {
   const [city, setCity] = useState(draft.city);
   const [region, setRegion] = useState(draft.region);
   const [countryCode, setCountryCode] = useState(draft.country_code);
@@ -190,7 +197,19 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
      browser that never answers); late callbacks see a stale run and bail. */
   const gpsRunRef = useRef(0);
 
-  const resolvePlace = async (latitude: number, longitude: number, run: number) => {
+  /* The exact Continue payload — autosave reuses it so a mid-screen patch
+     writes the same shape, including "manual source ⇒ null coordinates". */
+  const buildPatch = (fields?: { city?: string; region?: string }) => ({
+    city: (fields?.city ?? city).trim(),
+    region: (fields?.region ?? region).trim(),
+    country_code: countryCode,
+    location_source: locationSource,
+    latitude: locationSource === "gps" ? coords?.latitude ?? null : null,
+    longitude: locationSource === "gps" ? coords?.longitude ?? null : null,
+    accuracy_m: locationSource === "gps" ? coords?.accuracy_m ?? null : null,
+  });
+
+  const resolvePlace = async (latitude: number, longitude: number, run: number, accuracyM: number | null) => {
     setGeoState("resolving");
     try {
       const res = await fetch(
@@ -217,6 +236,17 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         );
         setGeoNote(null);
         setErrors((prev) => ({ ...prev, city: "" }));
+        onDraftPatch?.({
+          ...buildPatch({
+            city: resolvedCity,
+            region: (json.principalSubdivision || "").trim(),
+          }),
+          country_code: (json.countryCode || "").toUpperCase(),
+          location_source: "gps",
+          latitude,
+          longitude,
+          accuracy_m: accuracyM,
+        });
       } else {
         // Never invent a place: the member types the city below.
         setDetected(null);
@@ -256,7 +286,18 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
       };
       setCoords(c);
       setErrors((prev) => ({ ...prev, location_source: "" }));
-      void resolvePlace(c.latitude, c.longitude, run);
+      // Persist the fix immediately — a reload mid-geocode keeps the GPS
+      // coordinates even if the city-name lookup never comes back.
+      onDraftPatch?.({
+        city: city.trim(),
+        region: region.trim(),
+        country_code: countryCode,
+        location_source: "gps",
+        latitude: c.latitude,
+        longitude: c.longitude,
+        accuracy_m: c.accuracy_m,
+      });
+      void resolvePlace(c.latitude, c.longitude, run, c.accuracy_m);
     };
 
     // Dating needs precise distance matching: high-accuracy GPS only.
@@ -350,15 +391,7 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
       return;
     }
     setErrors({});
-    onSave({
-      city: city.trim(),
-      region: region.trim(),
-      country_code: countryCode,
-      location_source: locationSource,
-      latitude: locationSource === "gps" ? coords?.latitude ?? null : null,
-      longitude: locationSource === "gps" ? coords?.longitude ?? null : null,
-      accuracy_m: locationSource === "gps" ? coords?.accuracy_m ?? null : null,
-    });
+    onSave(buildPatch());
   };
 
 
@@ -405,6 +438,7 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         hint={onboardingFieldHints.city}
         onChange={(e) => {
           setCity(e.target.value);
+          onDraftPatch?.(buildPatch({ city: e.target.value }));
           if (errors.city) setErrors((prev) => ({ ...prev, city: "" }));
         }}
       />
@@ -415,7 +449,10 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
         placeholder="e.g. Texas"
         optional
         value={region}
-        onChange={(e) => setRegion(e.target.value)}
+        onChange={(e) => {
+          setRegion(e.target.value);
+          onDraftPatch?.(buildPatch({ region: e.target.value }));
+        }}
       />
     </StepShell>
   );
@@ -423,7 +460,7 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, pen
 
 /* --- 4 · Intentions (intent + values, one compact screen) -------------------- */
 
-export function IntentionsStep({ stepIndex, totalSteps, draft, onBack, onSave, pending, saveStatus }: StepProps) {
+export function IntentionsStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraftPatch, pending, saveStatus }: StepProps) {
   const [goals, setGoals] = useState<string[]>(draft.relationship_goals);
   const [values, setValues] = useState<string[]>(draft.values);
   const [error, setError] = useState<string | null>(null);
@@ -469,6 +506,7 @@ export function IntentionsStep({ stepIndex, totalSteps, draft, onBack, onSave, p
           value={goals}
           onChange={(next) => {
             setGoals(next);
+            onDraftPatch?.({ relationship_goals: next });
             if (error) setError(null);
           }}
           max={3}
@@ -482,6 +520,7 @@ export function IntentionsStep({ stepIndex, totalSteps, draft, onBack, onSave, p
         value={values}
         onChange={(next) => {
           setValues(next);
+          onDraftPatch?.({ values: next });
           if (error) setError(null);
         }}
         max={5}
