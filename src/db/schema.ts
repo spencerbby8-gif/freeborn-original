@@ -842,7 +842,11 @@ export const suspensions = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
     ip: text("ip"),
-    reason: text("reason").notNull().default("privacy_policy"),
+    /* Default aligned with the door's label for datacenter-IP blocks
+       (audit A10/D1). Declaration only — the live column default changes
+       only via a reviewed migration; the door always passes reason
+       explicitly, so runtime behavior does not depend on this default. */
+    reason: text("reason").notNull().default("datacenter_ip"),
     active: boolean("active").notNull().default(true),
     /* Clearing a suspension used to be a bare UPDATE that left no trace of who
        did it, when, or why. These columns are written by the operator runbook,
