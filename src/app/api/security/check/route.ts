@@ -96,8 +96,14 @@ export async function POST(request: Request) {
         await tx.insert(securityEvents).values({
           email, ip, kind: "datacenter-blocked", detail: verdict.isp ?? null,
         });
-        await tx.insert(suspensions).values({ email, ip, reason: "privacy_policy" });
-        return "privacy_policy";
+        /* Reason mapping (audit A10/D1): this is a machine datacenter-IP
+           block, not a privacy adjudication — label it for the appeals queue.
+           The security decision itself (trigger, ASN list, fail-open, session
+           clearing, re-suspension) is unchanged; legacy rows that already
+           store "privacy_policy" keep their value and still suspend via the
+           active-row branch above. */
+        await tx.insert(suspensions).values({ email, ip, reason: "datacenter_ip" });
+        return "datacenter_ip";
       });
       return Response.json({ suspended: true, reason });
     } catch {
