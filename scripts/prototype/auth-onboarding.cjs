@@ -119,6 +119,44 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
    await page.locator('[data-onboarding-step="6"]').waitFor();
   });
+  await check('A4: a hand-typed city after GPS saves manual provenance with null coordinates',async()=>{
+   // Audit A4 (red→green): after "Use my location", typing a city by hand
+   // must end GPS provenance — source flips to manual with null coordinates
+   // in both the debounced autosave and the authoritative Continue save, and
+   // the "Detected:" banner must not keep claiming the geocoded city.
+   step='location';stepDraft=structuredClone(draft);
+   await ctx.grantPermissions(['geolocation']);
+   await ctx.setGeolocation({latitude:4.8156,longitude:7.0436,accuracy:15});
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   await page.locator('[data-onboarding-step="3"]').waitFor();
+   const before=writes.length;
+   await page.locator('button.option-card').filter({hasText:'Use my location'}).click();
+   await page.locator('button.option-card').filter({hasText:'Location captured'}).waitFor({timeout:25000});
+   await page.waitForTimeout(900);
+   const gpsPosts=writes.slice(before).filter(w=>w.p==='/api/onboarding');
+   if(!gpsPosts.length||gpsPosts[gpsPosts.length-1].body?.patch?.location_source!=='gps')throw Error('expected a gps-labelled autosave after capture: '+JSON.stringify(gpsPosts.map(w=>w.body)));
+   await page.locator('input[name="city"]').fill('Bonny');
+   await page.waitForTimeout(900);
+   const after=writes.slice(before).filter(w=>w.p==='/api/onboarding');
+   const manual=after[after.length-1];
+   if(!manual||manual.body?.autosave!==true)throw Error('expected a debounced autosave after typing: '+JSON.stringify(after.map(w=>w.body)));
+   if(manual.body.patch?.location_source!=='manual'||manual.body.patch?.latitude!==null||manual.body.patch?.longitude!==null)
+     throw Error('typed city kept gps provenance: '+JSON.stringify(manual.body));
+   if(manual.body.patch?.city!=='Bonny')throw Error('typed city missing from patch: '+JSON.stringify(manual.body));
+   if(await page.getByText(/Detected:/).count())throw Error('Detected banner still claims the geocoded city after a manual edit');
+   const n2=writes.length;
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.locator('[data-onboarding-step="4"]').waitFor();
+   const cont=writes.slice(n2).find(w=>w.p==='/api/onboarding');
+   if(!cont||cont.body.autosave!==undefined)throw Error('expected the untagged Continue save: '+JSON.stringify(cont.body));
+   if(cont.body.patch?.location_source!=='manual'||cont.body.patch?.latitude!==null||cont.body.patch?.longitude!==null)
+     throw Error('Continue kept gps provenance: '+JSON.stringify(cont.body));
+   await capture('a4-manual-provenance');
+   // Leave a step-6 history entry on the top for the next check's browser-Back.
+   step='interests';
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   await page.locator('[data-onboarding-step="6"]').waitFor();
+  });
   await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
    step='values';settingsState={filterValues:{},nonNegotiables:[]};
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
