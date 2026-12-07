@@ -21,7 +21,7 @@ export const authStatusMessages = {
   "verification-sent": {
     tone: "success" as const,
     title: "Check your inbox",
-    body: "If eligible, check your email for instructions to confirm your address.",
+    body: "If the address is eligible, check your email for instructions to confirm your address.",
   },
   "reset-sent": {
     tone: "success" as const,
