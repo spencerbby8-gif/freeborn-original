@@ -198,16 +198,21 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, onD
   const gpsRunRef = useRef(0);
 
   /* The exact Continue payload — autosave reuses it so a mid-screen patch
-     writes the same shape, including "manual source ⇒ null coordinates". */
-  const buildPatch = (fields?: { city?: string; region?: string }) => ({
-    city: (fields?.city ?? city).trim(),
-    region: (fields?.region ?? region).trim(),
-    country_code: countryCode,
-    location_source: locationSource,
-    latitude: locationSource === "gps" ? coords?.latitude ?? null : null,
-    longitude: locationSource === "gps" ? coords?.longitude ?? null : null,
-    accuracy_m: locationSource === "gps" ? coords?.accuracy_m ?? null : null,
-  });
+     writes the same shape, including "manual source ⇒ null coordinates".
+     location_source may be overridden so a provenance flip in the same event
+     (A4: hand-typed city ends GPS) is reflected without waiting a render. */
+  const buildPatch = (fields?: { city?: string; region?: string; location_source?: "manual" | "gps" }) => {
+    const source = fields?.location_source ?? locationSource;
+    return {
+      city: (fields?.city ?? city).trim(),
+      region: (fields?.region ?? region).trim(),
+      country_code: countryCode,
+      location_source: source,
+      latitude: source === "gps" ? coords?.latitude ?? null : null,
+      longitude: source === "gps" ? coords?.longitude ?? null : null,
+      accuracy_m: source === "gps" ? coords?.accuracy_m ?? null : null,
+    };
+  };
 
   const resolvePlace = async (latitude: number, longitude: number, run: number, accuracyM: number | null) => {
     setGeoState("resolving");
@@ -437,8 +442,16 @@ export function LocationStep({ stepIndex, totalSteps, draft, onBack, onSave, onD
         error={errors.city}
         hint={onboardingFieldHints.city}
         onChange={(e) => {
-          setCity(e.target.value);
-          onDraftPatch?.(buildPatch({ city: e.target.value }));
+          const value = e.target.value;
+          setCity(value);
+          // A4: a hand-typed city ends GPS provenance — the saved coords no
+          // longer describe the place on screen. Same semantics as the
+          // "Type it myself" button: source manual ⇒ null coordinates.
+          if (locationSource === "gps") {
+            setLocationSource("manual");
+            setDetected(null); // the "Detected: <old city>" banner would mislabel the edit
+          }
+          onDraftPatch?.(buildPatch({ city: value, ...(locationSource === "gps" ? { location_source: "manual" as const } : {}) }));
           if (errors.city) setErrors((prev) => ({ ...prev, city: "" }));
         }}
       />
