@@ -1433,9 +1433,11 @@ ok("[15] onboarding write failures surface and photo_count stays trigger-owned",
   onboardSrc.includes("if (preferencesError) throw") &&
   onboardSrc.includes("Could not complete onboarding") &&
   !onboardSrc.includes(".update({ photo_count:"));
-ok("[15] replace-all onboarding removes old objects before deleting old rows",
-  onboardSrc.indexOf(".remove(removable)") > 0 &&
-  onboardSrc.indexOf('from("profile_photos").delete()') > onboardSrc.indexOf(".remove(removable)"));
+ok("[15] replace-all only removes stale rows after the replacement set is verified, and never wipes the set blindly",
+  onboardSrc.indexOf("only now, with the replacement set verified") > 0 &&
+  onboardSrc.lastIndexOf('from("profile_photos").delete()') > onboardSrc.indexOf("only now, with the replacement set verified") &&
+  onboardSrc.indexOf(".remove(removable)") > onboardSrc.lastIndexOf('from("profile_photos").delete()') &&
+  !onboardSrc.includes('from("profile_photos").delete().eq("user_id"'));
 ok("[15] the removal list is filtered to bucket paths only",
   onboardSrc.includes('.filter((p) => typeof p === "string" && p.length > 0 && !p.startsWith("/") && !/^https?:\\/\\//.test(p));'));
 ok("[15] an upload failure is named in the log instead of swallowed",
