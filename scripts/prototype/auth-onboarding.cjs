@@ -157,6 +157,40 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
    await page.locator('[data-onboarding-step="6"]').waitFor();
   });
+  await check('A6: the min-3 interests rule is visible live, not only after Continue',async()=>{
+   // Audit A6 (red→green): at 2 selected, nothing may mention the minimum
+   // until Continue is pressed on the old build; the fix states it live
+   // (rule line + emphasised counter) and Continue still guards.
+   step='interests';stepDraft=structuredClone(draft);
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   await page.locator('[data-onboarding-step="6"]').waitFor();
+   const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
+   // Baseline draft has 3 — drop to exactly 2.
+   if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==3)throw Error('expected 3 baseline interests');
+   await group().locator('button.setup-chip[aria-pressed="true"]').first().click();
+   if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==2)throw Error('expected 2 selected after deselect');
+   await group().getByText(/Pick at least 3 interests/i).waitFor({timeout:5000});
+   const counter=await group().locator('legend span').innerText();
+   if(!counter.includes('2/10'))throw Error('counter should show 2/10, got '+counter);
+   const counterColor=await group().locator('legend span').evaluate(el=>getComputedStyle(el).color);
+   if(!counterColor||counterColor==='')throw Error('counter has no computed colour');
+   // Continue still guards the minimum (defence in depth).
+   const before=writes.length;
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.locator('[data-onboarding-step="6"]').waitFor();
+   if(await page.locator('[role="alert"]').filter({hasText:/at least three interests/i}).count()!==1)throw Error('submit guard missing');
+   if(writes.slice(before).some(w=>w.p==='/api/onboarding'))throw Error('Continue saved with 2 interests');
+   // Meet the minimum — the live rule clears and Continue advances.
+   await group().locator('button.setup-chip[aria-pressed="false"]').first().click();
+   if(await group().getByText(/Pick at least 3 interests/i).count())throw Error('live rule did not clear at 3 selected');
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.locator('[data-onboarding-step="7"]').waitFor();
+   await capture('a6-live-min-rule');
+   // Leave a step-6 history entry on the top for the next check's browser-Back.
+   step='interests';
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   await page.locator('[data-onboarding-step="6"]').waitFor();
+  });
   await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
    step='values';settingsState={filterValues:{},nonNegotiables:[]};
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});

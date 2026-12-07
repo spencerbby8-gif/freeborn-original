@@ -213,6 +213,7 @@ export function VibeStep({ stepIndex, totalSteps, draft, onBack, onSave, onDraft
           onDraftPatch?.({ interests: next });
           if (error) setError(null);
         }}
+        min={3}
         max={10}
         hint="What would a great Saturday include?"
       />
