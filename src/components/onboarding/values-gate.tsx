@@ -305,11 +305,14 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
   }, []);
 
   const satisfied = mustMatch.length >= ONBOARDING_GATE_MIN_MUST_MATCH;
-  /* Live progress for the gate rule (audit A7/d2): how many categories have an
-     answer and how many must-matches are marked, against the stated3/3. */
-  const answeredCategories = new Set(
-    Object.keys(answers).filter((key) => answers[key]).map((key) => PREFERENCE_REGISTRY[key]?.category),
-  ).size;
+  /* Live progress for the gate rule — the rule itself, per the approved
+     requirements (KIMI A.4 spec 3a/3b; harness [39] owner rulings 2026-11-29;
+     gate contracts check b passes a two-category set): answer >=3 keys and mark
+     >=3 "Must match". A category count was never part of the rule — the old
+     "n/3 categories" gauge contradicted a satisfied Continue (1/3 categories ·
+     3/3 must-match with the button enabled), so the counter states exactly the
+     enforced minimum. Answered-keys progress is implied: a must-match can only
+     be marked on an answered key, and every disabled switch shows "Answer first". */
 
   const pick = (key: string, value: string) => {
     setError(null);
@@ -423,7 +426,7 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
       stepIndex={stepIndex}
       totalSteps={totalSteps}
       title="What matters most?"
-      subtitle="Pick your answer in at least three categories, then mark them “Must match”. We’ll only show you people who match those."
+      subtitle="Answer at least three things that matter to you, then mark three of them “Must match”. We’ll only show you people who match those."
       onContinue={(e) => {
         e?.preventDefault();
         void handleContinue();
@@ -438,7 +441,7 @@ export function ValuesGate({ stepIndex, totalSteps, mode, onSaved, saveStatus, o
       continueHint={satisfied ? undefined : CONTINUE_HINT}
     >
       <p className="fineprint" role="status" style={{ marginTop: 0 }}>
-        {answeredCategories}/{ONBOARDING_GATE_MIN_MUST_MATCH} categories · {mustMatch.length}/{ONBOARDING_GATE_MIN_MUST_MATCH} must-match
+        {mustMatch.length}/{ONBOARDING_GATE_MIN_MUST_MATCH} must-match
       </p>
       {groups.map(({ category, keys }) => (
         <div
