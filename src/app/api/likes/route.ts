@@ -11,6 +11,8 @@ import {
   matches,
   messages,
   profilePhotos,
+  userPrivateLocations,
+  userPrivateSettings,
   userProfiles,
   userSwipes,
 } from "@/db/schema";
@@ -111,6 +113,28 @@ async function profileCard(id: string) {
   };
 }
 
+/* --- Nearby (audit L53 / B6) --------------------------------------------- */
+
+/* The same 40 km radius the Likes "Nearby" filter has always promised. */
+const NEARBY_KM = 40;
+
+/* A stored location counts only as a complete finite pair. Blank or partial
+   rows are unknown: never coerced to (0, 0) and never guessed from a city. */
+function storedPair(lat: number | null | undefined, lng: number | null | undefined) {
+  return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng)
+    ? { latitude: lat, longitude: lng }
+    : null;
+}
+
+function kmBetween(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 + Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
 /**
  * GET /api/likes
  * Returns both sides of the member's activity — honestly:
@@ -170,6 +194,46 @@ async function readLikes(request: Request) {
      at THESE, resolved at read time (never a stored URL that can rot). */
   const myPhotoUrls = await photoUrlsFor(member.id);
 
+  /* Nearby is a server-side yes/no, never a distance. It is true only when:
+       - the viewer has a stored coordinate pair (no fresh GPS needed),
+       - the liker has a stored coordinate pair,
+       - the liker has NOT hidden their distance (hidden distance is unknown,
+         never a proximity signal: same rule as /api/profiles and the
+         incognito-audit checkpoint), and
+       - the great-circle distance is within NEARBY_KM.
+     No kilometre figure is returned from this route. */
+  const [viewerLoc] = await db
+    .select({ latitude: userPrivateLocations.latitude, longitude: userPrivateLocations.longitude })
+    .from(userPrivateLocations)
+    .where(eq(userPrivateLocations.userId, member.id))
+    .limit(1);
+  const viewerPair = storedPair(viewerLoc?.latitude, viewerLoc?.longitude);
+  const likerIds = theirRows.map((r) => r.likerId);
+  const likerLocRows = likerIds.length
+    ? await db
+        .select({
+          userId: userPrivateLocations.userId,
+          latitude: userPrivateLocations.latitude,
+          longitude: userPrivateLocations.longitude,
+        })
+        .from(userPrivateLocations)
+        .where(inArray(userPrivateLocations.userId, likerIds))
+    : [];
+  const likerPrivRows = likerIds.length
+    ? await db
+        .select({ userId: userPrivateSettings.userId, hideDistance: userPrivateSettings.hideDistance })
+        .from(userPrivateSettings)
+        .where(inArray(userPrivateSettings.userId, likerIds))
+    : [];
+  const likerPairById = new Map(likerLocRows.map((r) => [r.userId, storedPair(r.latitude, r.longitude)]));
+  const hideDistanceById = new Map(likerPrivRows.map((r) => [r.userId, r.hideDistance]));
+  const isNearby = (likerId: string) => {
+    if (!viewerPair || hideDistanceById.get(likerId) === true) return false;
+    const pair = likerPairById.get(likerId);
+    if (!pair) return false;
+    return kmBetween(viewerPair.latitude, viewerPair.longitude, pair.latitude, pair.longitude) <= NEARBY_KM;
+  };
+
   const likedYou = [];
   for (const row of theirRows) {
     if (blockedSet.has(row.likerId)) continue;
@@ -189,6 +253,7 @@ async function readLikes(request: Request) {
       likedAt: row.createdAt,
       matched: Boolean(match && (match.status === "active" || match.status === "archived")),
       matchId: match && (match.status === "active" || match.status === "archived") ? match.id : null,
+      nearby: isNearby(row.likerId),
       ...notePayload(row, myPhotoUrls),
     });
   }
