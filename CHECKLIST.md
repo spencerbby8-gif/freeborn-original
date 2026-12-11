@@ -1,8 +1,10 @@
 # FREEBORN — BUILD CHECKLIST & AGENT HANDOFF
 
 > Owner-ruled status page. Read this before touching anything.
-> Last updated: 2026-12-04 — owner-directed documentation pass: security backlog + new
-> We-Met direction recorded (docs only; no task marked complete; nothing implemented).
+> Last updated: 2026-12-05 — **We-Met recorded as owner-verified PARTIAL** (owner
+> checked production with two accounts: no prompt at match/chat open; full verification
+> pending the ≥7-day window, ~2026-12-12 — tick `[x]` only after that check). Earlier:
+> 2026-12-04 owner-directed documentation pass (security backlog + We-Met direction).
 >
 > **STANDING RULE (owner, 2026-12-04): after EVERY task the owner approves end-to-end,
 > update THIS checklist in the same delivery — mark the task `[x]` with the date and
@@ -58,24 +60,32 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ### UNFINISHED — owner-flagged
 
-- [ ] **WE-MET — IMPLEMENTED AND MERGED (PR #114, 2026-12-04); awaiting owner
-      end-to-end sign-off on the production fit fix (PR #116).**
-      The approved direction below shipped as PR #114 (merged; origin/main `05cc2cc`),
-      superseding the old immediate-on-match banner:
-      - Never on match/chat open; eligibility **≥7 days** + genuine two-way conversation
-        (built: reporter ≥2 and peer ≥4 messages, ≥48h active window — **product-spec
-        confirmation of the activity threshold still open**; no threshold invented).
-      - Subtle, optional, non-blocking, dismissible check-in (session dismissal + 24h gate).
-      - Date-outcome question only after an explicit offline **"Yes, we met"** report
-        (blueprint pin L1233); privacy preserved (own row only, never exposed).
-      - New We-Met API + ephemeral DB verification pipeline (protocol §19) + CI workflow.
-      Evidence: 26/26 two-viewport production walkthrough; clean-start replay 63/63 with
-      RLS assertions (`/home/user/study/db-verification-evidence.txt`); CI green on #114.
-      **Owner-reported defect (2026-12-04):** card rendered full-bleed, cutting corners/
-      border/× on mobile — fixed in **PR #116** (branch `fix/wemmet-card-fit`, `mx-4` inset
-      on all card stages + reply preview; measured left=16/right=vw-16 at six viewports;
-      walkthrough still 26/26; tsc/eslint/build green).
-      **Tick `[x]` with date + evidence when the owner approves PR #116 end-to-end.**
+- [ ] **WE-MET — OWNER-VERIFIED PARTIAL (2026-12-05); full verification opens after
+      the ≥7-day window (~2026-12-12). Do NOT tick until the owner's 7-day check.**
+      - **Owner's words (2026-12-05):** checked with two accounts — the prompt did
+        **not** appear immediately after matching; "working as intended" for the
+        immediate-behavior rule, but *"I wouldn't mark it fully verified… After seven
+        days I'll know what's going on."*
+      - **Defect closed by PR #120** (merged 2026-12-05, main `5a13504`): one shared
+        `wemmetEligible` helper (`src/lib/wemmet-eligibility.ts`) — **≥7 days since
+        match AND ≥1 message from each member** — enforced server-side on the **first**
+        `POST /api/matches/outcome` → **409 `not_eligible`, zero writes**; existing
+        reports keep the 24h edit; GET and private per-reporter handling unchanged.
+        This **supersedes the earlier PR #114 built thresholds** (reporter ≥2 / peer ≥4
+        / ≥48h) — the owner's ruling ≥7d + both-sides stands (roadmap Batch 0.5 resolved).
+      - Evidence: `test:date-outcome` **21/21** (j1–j5, incl. shared-helper source-law
+        pin); harness 656/656; likes suites untouched (10/10, 18/18);
+        `check:migrations` + `db:local-replay` green; real-browser walkthrough
+        **24/24** (fresh/young/one-sided chats → no We-Met UI; eligible → check-in →
+        question → slim note → persists on reload; direct ineligible POSTs → 409;
+        screenshots `/home/user/study/wemmet-elig-shots/`, results.json); CI green on
+        PR #120 (verify + db-verification + CodeQL); owner two-account production
+        check 2026-12-05.
+      - History: PR #114 (initial We-Met build) → PR #116 (mobile full-bleed fit fix,
+        `mx-4` inset, merged `d8f5a00`) → **PR #120 (server eligibility gate — this
+        defect's fix)**.
+      - **Next: after ~2026-12-12 the owner observes a real ≥7-day, two-way match to
+        confirm the check-in appears only then; tick `[x]` with date + that evidence.**
 - [ ] **A.6 Comment-to-like** — built and merged (PR #111) but **not accepted**.
       Confirm with owner what they disagree with before reworking or removing.
 - [ ] **Production UI pass (PR #112)** — commit 79a3704 (we-met banner layout +
@@ -86,7 +96,12 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ### Not started (queue after owner re-baselines A.5/A.6)
 
-- [ ] **A.7** — 8-likes/day cap (cap likes, never chats).
+- [x] **A.7** — 8-likes/day cap (cap likes, never chats). **Delivered:** PR #118
+      (merged `58fd575`, 2026-12-05), migration `20261205063225` applied + verified;
+      `test:likes-cap` 10/10 + independent probe 7/7 (superlike consumes, UTC
+      boundary, undo never refunds, real chat POST at cap ok). Owner (2026-12-05):
+      *"Leave A.7 unchanged. It has already passed independent verification."*
+      Recorded here so nobody rebuilds it — the queue line above was stale.
 - [ ] **A.8** — blind compatibility preview.
 - [ ] **A.9** — referral unlock.
 - [ ] **A.10** — compatibility card.
@@ -147,10 +162,12 @@ rulings above, and every unfinished item are unchanged by this section.
 ## Where things technically stand (so nobody rebuilds blindly)
 
 - **Repo:** `github.com/spencerbby8-gif/freeborn-original` — `main` history:
-  084531c (PR #111, A.6) → f1a71d4 (PR #112 merge, owner action) → 5000dc8
-  (docs pack) → 05cc2cc (PR #114, We-Met). Open: PR #116 (`fix/wemmet-card-fit`,
-  We-Met production fit fix). CI: verify + isolated-PostgreSQL contracts + CodeQL,
-  all green on merged PRs; PR #116 ephemeral clean-replay check already green.
+  084531c (PR #111, A.6) → f1a71d4 (PR #112 merge, owner action) → 05cc2cc
+  (PR #114, We-Met) → d8f5a00 (PR #116, We-Met fit) → 58fd575 (PR #118, A.7
+  8-likes/day cap) → bd6fc61 (PR #119, four-category member-write grants) →
+  **5a13504 (PR #120, We-Met eligibility gate — current head)**. CI: verify +
+  isolated-PostgreSQL contracts + CodeQL all green on PR #120 (one flaky
+  Stories/settings job rerun passed).
   Proposed next-phase batch roadmap: `docs/product/NEXT-PHASE-BATCH-ROADMAP.md`
   (PROPOSED — owner approval required per batch).
 - **Hosted Supabase:** project `ihwtpwlszegrjgakqsxx`. On 2026-12-03 three migrations
