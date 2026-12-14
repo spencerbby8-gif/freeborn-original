@@ -16,7 +16,7 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
  const paths=[...new Set([...html.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map(m=>m[1]).filter(p=>p.startsWith('/_next/')))];
  const sources=await Promise.all(paths.map(async p=>(await fetch(base+p)).text()));
  if(!hasFixtureOrigin(sources))throw Error('Build an isolated fixture app; never run fake sessions against real auth.');
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const browser=await chromium.launch({headless:process.env.FREEBORN_HEADED!=='1',args:['--no-sandbox']});
  const results={scope:'Local browser with intercepted fixture auth/APIs. No hosted signup, inbox, RLS or physical-device claim.',checks:[],captures:[],errors:[]};
  for(const viewport of [{width:393,height:852},{width:1440,height:1000}]){
   const ctx=await browser.newContext({viewport,reducedMotion:'reduce'});
@@ -25,7 +25,8 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
   // keepalive guarantee on a request that is already in flight. Mirrored into
   // sessionStorage because completing onboarding lands on a new document.
   await ctx.addInitScript(()=>{try{window.__fbSettingsFetchFlags=JSON.parse(sessionStorage.getItem('fb-settings-fetch-flags')||'[]');}catch{window.__fbSettingsFetchFlags=[];}const orig=window.fetch;window.fetch=function(input,init){try{const url=typeof input==='string'?input:(input&&input.url)||'';if(url.indexOf('/api/settings')!==-1){const entry={method:(init&&init.method)||'GET',keepalive:Boolean(init&&init.keepalive)};window.__fbSettingsFetchFlags.push(entry);sessionStorage.setItem('fb-settings-fetch-flags',JSON.stringify(window.__fbSettingsFetchFlags));}}catch{}return orig.call(window,input,init);};});
-  let profileStatus=200,deckMode='members',step='welcome',stepDraft=structuredClone(draft),verifyInvalid=true,signupMode='new',settingsState={filterValues:{},nonNegotiables:[]};
+   let profileStatus=200,deckMode='members',step='welcome',stepDraft=structuredClone(draft),verifyInvalid=true,signupMode='new',settingsState={filterValues:{},nonNegotiables:[]};
+   let onboardingBehavior={kind:'ok'},releaseOnboarding=null;
   /* POST /api/settings behavior for the A9 edge checks:
      ok        — apply the write (default)
      hold      — park the request until the test releases it (in-flight window)
@@ -44,7 +45,15 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
   });
   await ctx.route(base+'/api/**',async r=>{
    const req=r.request(),p=new URL(req.url()).pathname;let data={ok:true},status=200,heldRequest=false;
-   if(req.method()==='POST'){let body={};try{body=req.postDataJSON()}catch{}writes.push({p,body,auth:!!req.headers().authorization});if(p==='/api/onboarding')Object.assign(stepDraft,body.patch);if(p==='/api/settings'&&body?.discovery){const b=settingsBehavior;if(b.kind==='hold'){heldRequest=true;await new Promise(res=>{releaseHeld=res;});}if(b.kind==='reject'||b.after==='reject'){status=400;data={error:'Settings are unavailable right now.'};}else if(b.kind==='fail500-once'&&!b.used){b.used=true;status=500;data={error:'Upstream trouble. Try again.'};}else{if(body.discovery.filterValues!==undefined)settingsState.filterValues=body.discovery.filterValues;if(body.discovery.nonNegotiables!==undefined)settingsState.nonNegotiables=body.discovery.nonNegotiables;}}}
+   if(req.method()==='POST'){let body={};try{body=req.postDataJSON()}catch{}writes.push({p,body,auth:!!req.headers().authorization});if(p==='/api/onboarding'){
+      if(body.autosave===true){
+       const b=onboardingBehavior;
+       if(b.kind==='hold'){heldRequest=true;await new Promise(res=>{releaseOnboarding=res;});}
+       if((b.kind==='fail500-once'&&!b.used)||b.after==='fail500'){b.used=true;status=500;data={error:'Draft save failed. Try again.'};}
+      }
+      /* A rejected write must not mutate the fixture's server-side draft. */
+      if(status===200)Object.assign(stepDraft,body.patch);
+     }if(p==='/api/settings'&&body?.discovery){const b=settingsBehavior;if(b.kind==='hold'){heldRequest=true;await new Promise(res=>{releaseHeld=res;});}if(b.kind==='reject'||b.after==='reject'){status=400;data={error:'Settings are unavailable right now.'};}else if(b.kind==='fail500-once'&&!b.used){b.used=true;status=500;data={error:'Upstream trouble. Try again.'};}else{if(body.discovery.filterValues!==undefined)settingsState.filterValues=body.discovery.filterValues;if(body.discovery.nonNegotiables!==undefined)settingsState.nonNegotiables=body.discovery.nonNegotiables;}}}
    else if(p==='/api/onboarding/state')data={completed:false,initialStep:step,draft:stepDraft};
    else if(p==='/api/settings')data={profile:{relationshipGoals:['long_term'],interests:[],displayName:'Taylor'},discovery:{relationshipIntents:['long_term'],ageMin:21,ageMax:40,distanceKm:80,showGenders:[],photosRequired:true,filterValues:settingsState.filterValues,nonNegotiables:settingsState.nonNegotiables},privacy:{},notifications:{},account:{}};
    else if(p==='/api/profiles'){status=profileStatus;data=status===200?{profiles:deckMode==='empty'?[]:[{...deck,id:peer}]}:{error:status===401?'Not signed in.':'We couldn’t load profiles right now. Please try again.'};}
@@ -81,8 +90,124 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
    }await capture('step-seven-top');
    await page.getByRole('button',{name:'Back',exact:true}).click();await page.locator('[data-onboarding-step="6"]').waitFor();if(await page.locator('.fb-content').evaluate(e=>e.scrollTop)>1)throw Error('Back retained scroll');
   });
-  await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
-   step='values';settingsState={filterValues:{},nonNegotiables:[]};
+  await check('A3: mid-screen picks autosave once with autosave:true, never advance, and survive reload',async()=>{
+   // Audit A3 (red→green): choices made before Continue must persist — one
+   // coalesced PATCH tagged autosave:true, the authoritative Continue save
+   // untagged, and a reload rehydrates the picks from the server draft.
+   step='interests';stepDraft=structuredClone(draft);
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+   const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
+   await group().locator('button.setup-chip[aria-pressed="false"]').first().waitFor();
+   const before=writes.length;
+   const labels=[];
+   for(let i=0;i<2;i++){const chip=group().locator('button.setup-chip[aria-pressed="false"]').first();labels.push((await chip.innerText()).trim());await chip.click();}
+   await page.waitForTimeout(900);
+   const posts=writes.slice(before).filter(w=>w.p==='/api/onboarding');
+   if(posts.length!==1)throw Error('expected one coalesced autosave, got '+posts.length+': '+JSON.stringify(posts.map(w=>w.body)));
+   const body=posts[0].body;
+   if(body.autosave!==true)throw Error('autosave flag missing: '+JSON.stringify(body));
+   if(body.step!=='interests')throw Error('autosave step wrong: '+body.step);
+   if(!Array.isArray(body.patch?.interests)||body.patch.interests.length!==5||!labels.every(l=>body.patch.interests.includes(l)))throw Error('picks missing from patch: '+JSON.stringify(body.patch));
+   if(!posts[0].auth)throw Error('autosave missing bearer');
+   if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==5)throw Error('screen lost picks before reload');
+   await capture('a3-autosave-queued');
+   await page.reload({waitUntil:'networkidle'});
+   await group().locator('button.setup-chip[aria-pressed="true"]').first().waitFor();
+   if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==5)throw Error('reload did not restore the picks');
+   await capture('a3-autosave-reload');
+   // Continue stays the authoritative, untagged save of the same state.
+   const n2=writes.length;
+   await page.getByRole('button',{name:'Continue',exact:true}).click();
+   await page.locator('[data-onboarding-step="7"]').waitFor();
+   const cont=writes.slice(n2).find(w=>w.p==='/api/onboarding');
+   if(!cont)throw Error('Continue never saved');
+   if(cont.body.autosave!==undefined)throw Error('Continue must not be an autosave: '+JSON.stringify(cont.body));
+   if(cont.body.step!=='interests'||cont.body.patch?.interests?.length!==5)throw Error('Continue patch wrong: '+JSON.stringify(cont.body));
+   // Leave a step-6 entry on the history top: the next check's browser-Back
+   // pops back to "Find your kind of people." exactly as before this check.
+   await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    await page.locator('[data-onboarding-step="6"]').waitFor();
+   });
+   await check('A3: immediate pagehide flushes the debounce and an empty interest set stays empty',async()=>{
+    step='interests';stepDraft=structuredClone(draft);onboardingBehavior={kind:'ok'};
+    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
+    const before=writes.length;
+    await group().locator('button.setup-chip[aria-pressed="false"]').first().click();
+    // No 700ms wait: pagehide must synchronously start the merged keepalive
+    // write. Waiting for the intercepted request AFTER that signal avoids a
+    // Chromium route-interception/unload race, not a debounce race.
+    await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+    await waitFor(()=>writes.slice(before).some(w=>w.p==='/api/onboarding'&&w.body?.autosave===true));
+    await page.reload({waitUntil:'networkidle'});
+    if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==4)throw Error('immediate reload lost the latest pick');
+    while(await group().locator('button.setup-chip[aria-pressed="true"]').count())await group().locator('button.setup-chip[aria-pressed="true"]').first().click();
+    await page.waitForTimeout(900);
+    const saves=writes.slice(before).filter(w=>w.p==='/api/onboarding'&&w.body?.autosave===true);
+    const clearing=saves[saves.length-1];
+    if(!clearing||!Array.isArray(clearing.body.patch?.interests)||clearing.body.patch.interests.length!==0)throw Error('empty array was filtered out: '+JSON.stringify(saves.map(w=>w.body)));
+    await page.reload({waitUntil:'networkidle'});
+    if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==0)throw Error('reload resurrected cleared interests');
+    await capture('a3-immediate-reload-and-clear');
+   });
+   await check('A3: one debounce merges different fields and preserves deliberate empty text',async()=>{
+    step='bio';stepDraft={...structuredClone(draft),language:'English',occupation:'Designer'};onboardingBehavior={kind:'ok'};
+    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    const before=writes.length;
+    await page.getByLabel('Occupation',{exact:true}).selectOption({label:'Electrician'});
+    await page.getByLabel('Language',{exact:true}).selectOption({label:'Nigerian Pidgin'});
+    await page.getByLabel('Short bio',{exact:true}).fill('');
+    await page.waitForTimeout(900);
+    const posts=writes.slice(before).filter(w=>w.p==='/api/onboarding'&&w.body?.autosave===true);
+    if(posts.length!==1)throw Error('mixed edits were not coalesced: '+JSON.stringify(posts.map(w=>w.body)));
+    const patch=posts[0].body.patch;
+    if(patch.occupation!=='Electrician'||patch.language!=='Nigerian Pidgin'||patch.bio!=='')throw Error('merged patch lost a field or empty text: '+JSON.stringify(patch));
+    await page.reload({waitUntil:'networkidle'});
+    if(await page.getByLabel('Short bio',{exact:true}).inputValue()!=='')throw Error('empty bio was resurrected');
+    if(await page.getByLabel('Occupation',{exact:true}).inputValue()!=='Electrician')throw Error('occupation was not restored');
+    if(await page.getByLabel('Language',{exact:true}).inputValue()!=='Nigerian Pidgin')throw Error('language was not restored');
+    await capture('a3-merged-fields-and-empty-text');
+   });
+   await check('A3: HTTP 500 is visible and never mutates the draft; authoritative Continue recovers',async()=>{
+    step='interests';stepDraft=structuredClone(draft);onboardingBehavior={kind:'fail500-once'};
+    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
+    await group().locator('button.setup-chip[aria-pressed="false"]').first().click();
+    await page.getByText('Draft not saved',{exact:true}).waitFor({timeout:9000});
+    if(stepDraft.interests.length!==3)throw Error('failed autosave mutated fixture server state');
+    onboardingBehavior={kind:'ok'};
+    await page.getByRole('button',{name:'Continue',exact:true}).click();
+    await page.locator('[data-onboarding-step="7"]').waitFor();
+    if(stepDraft.interests.length!==4)throw Error('Continue did not recover the complete step');
+    await capture('a3-http-failure-and-retry');
+   });
+   await check('A3: Continue locks edits before draining an in-flight autosave',async()=>{
+    step='interests';stepDraft=structuredClone(draft);onboardingBehavior={kind:'hold'};
+    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
+    const before=writes.length;
+    await group().locator('button.setup-chip[aria-pressed="false"]').first().click();
+    await waitFor(()=>releaseOnboarding);
+    await page.getByRole('button',{name:'Continue',exact:true}).click();
+    await page.getByRole('button',{name:'Saving…',exact:true}).waitFor();
+    // Simulate a click landing during the drain. It must not enqueue a second
+    // autosave or replace the authoritative request's state.
+    await group().locator('button.setup-chip[aria-pressed="false"]').first().evaluate(el=>el.click());
+    await page.waitForTimeout(800);
+    if(writes.slice(before).filter(w=>w.p==='/api/onboarding'&&w.body?.autosave===true).length!==1)throw Error('edit during Continue queued another autosave');
+    releaseOnboarding();onboardingBehavior={kind:'ok'};
+    await page.locator('[data-onboarding-step="7"]').waitFor();
+    const writesForStep=writes.slice(before).filter(w=>w.p==='/api/onboarding');
+    if(writesForStep.filter(w=>w.body?.autosave===true).length!==1||writesForStep.filter(w=>w.body?.autosave===undefined).length!==1)throw Error('Continue/autosave sequence duplicated: '+JSON.stringify(writesForStep.map(w=>w.body)));
+    await capture('a3-continue-locks-drain');
+   });
+   await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
+    // Back/Forward requires an Interests entry immediately before the gate.
+    // Seed it here rather than depending on whichever earlier audit case ran last.
+    step='interests';stepDraft=structuredClone(draft);
+    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    await page.locator('[data-onboarding-step="6"]').waitFor();
+    step='values';settingsState={filterValues:{},nonNegotiables:[]};
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
    await page.getByRole('heading',{name:'What matters most?'}).waitFor();
    const before=writes.length;
