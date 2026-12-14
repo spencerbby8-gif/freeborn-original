@@ -128,15 +128,18 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
     await page.locator('[data-onboarding-step="6"]').waitFor();
    });
-   await check('A3: immediate reload flushes the debounce and an empty interest set stays empty',async()=>{
+   await check('A3: immediate pagehide flushes the debounce and an empty interest set stays empty',async()=>{
     step='interests';stepDraft=structuredClone(draft);onboardingBehavior={kind:'ok'};
     await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
     const group=()=>page.locator('fieldset.setup-chip-group').filter({has:page.locator('legend.setup-label',{hasText:/^Interests/})});
     const before=writes.length;
     await group().locator('button.setup-chip[aria-pressed="false"]').first().click();
-    // No 700ms wait: pagehide/visibility must start the merged keepalive write.
-    await page.reload({waitUntil:'networkidle'});
+    // No 700ms wait: pagehide must synchronously start the merged keepalive
+    // write. Waiting for the intercepted request AFTER that signal avoids a
+    // Chromium route-interception/unload race, not a debounce race.
+    await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
     await waitFor(()=>writes.slice(before).some(w=>w.p==='/api/onboarding'&&w.body?.autosave===true));
+    await page.reload({waitUntil:'networkidle'});
     if(await group().locator('button.setup-chip[aria-pressed="true"]').count()!==4)throw Error('immediate reload lost the latest pick');
     while(await group().locator('button.setup-chip[aria-pressed="true"]').count())await group().locator('button.setup-chip[aria-pressed="true"]').first().click();
     await page.waitForTimeout(900);
