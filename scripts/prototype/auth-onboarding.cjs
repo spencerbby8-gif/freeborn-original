@@ -202,7 +202,12 @@ const waitFor=async(fn,timeout=8000)=>{const t0=Date.now();for(;;){if(fn())retur
     await capture('a3-continue-locks-drain');
    });
    await check('Step 8 selections autosave once, survive reload and Back/Forward, and never touch browser storage',async()=>{
-   step='values';settingsState={filterValues:{},nonNegotiables:[]};
+    // Back/Forward requires an Interests entry immediately before the gate.
+    // Seed it here rather than depending on whichever earlier audit case ran last.
+    step='interests';stepDraft=structuredClone(draft);
+    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
+    await page.locator('[data-onboarding-step="6"]').waitFor();
+    step='values';settingsState={filterValues:{},nonNegotiables:[]};
    await page.goto(base+'/onboarding',{waitUntil:'networkidle'});
    await page.getByRole('heading',{name:'What matters most?'}).waitFor();
    const before=writes.length;
