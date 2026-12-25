@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Wordmark } from "@/components/wordmark";
 import { VerifyBadge } from "@/components/verify-badge";
 import {
@@ -45,9 +45,110 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
 
   const currentStep = STEP_ORDER[stepIndex];
 
+  /* A3 — debounced draft autosave. Patches for one step accumulate until the
+     debounce expires, so editing two fields quickly cannot discard the first.
+     Empty strings and arrays are intentional edits and must survive reload too.
+     The server persists autosaves WITHOUT advancing onboarding_step. */
+  const pendingRef = useRef(false);
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autosaveQueue = useRef<{
+    step: OnboardingStepName;
+    patch: Partial<OnboardingDraft>;
+  } | null>(null);
+  const autosaveInFlight = useRef<Set<Promise<boolean>>>(new Set());
+  const autosaveToken = useRef<string | null>(null);
+
+  const flushAutosave = useCallback((imminentExit = false): Promise<boolean> | null => {
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    const queued = autosaveQueue.current;
+    if (!queued) return null;
+    autosaveQueue.current = null;
+
+    const request = (async () => {
+      try {
+        /* A page can finish unloading before an asynchronous session lookup
+           resumes. Normal saves refresh the token; an imminent page exit uses
+           the token cached while the edit was made and the same-origin Auth
+           cookie as a fallback, then starts keepalive fetch immediately. */
+        let token = autosaveToken.current;
+        if (!imminentExit) {
+          token = await getAccessToken().catch(() => token);
+          autosaveToken.current = token;
+        }
+        if (!pendingRef.current) setSaveStatus("Saving draft…");
+        const response = await fetch("/api/onboarding", {
+          method: "POST",
+          keepalive: true,
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ step: queued.step, patch: queued.patch, autosave: true }),
+        });
+        if (!response.ok) throw new Error(`Draft save failed (${response.status})`);
+        if (!pendingRef.current) setSaveStatus("Draft saved");
+        return true;
+      } catch {
+        /* Continue still sends the complete authoritative step and reports its
+           own errors, but an HTTP 400/401/500 must never masquerade as success. */
+        if (!pendingRef.current) setSaveStatus("Draft not saved");
+        return false;
+      }
+    })();
+    autosaveInFlight.current.add(request);
+    void request.then(() => autosaveInFlight.current.delete(request));
+    return request;
+  }, []);
+
+  const queueAutosave = (step: OnboardingStepName, patch: Partial<OnboardingDraft>) => {
+    const previous = autosaveQueue.current;
+    autosaveQueue.current = {
+      step,
+      patch: {
+        ...(previous && previous.step === step ? previous.patch : {}),
+        ...patch,
+      },
+    };
+    /* Warm the session reference so pagehide can start its request without
+       waiting for another asynchronous Auth lookup. */
+    void getAccessToken().then((token: string | null) => {
+      autosaveToken.current = token;
+    }).catch(() => undefined);
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = setTimeout(() => {
+      void flushAutosave();
+    }, 700);
+  };
+
+  /* A debounce timer alone cannot survive reload, tab close, or SPA unmount.
+     Flush the merged queue once; an already-started keepalive request is never
+     duplicated. The listener is mount-only and all mutable work lives in refs. */
+  useEffect(() => {
+    const onExit = () => {
+      void flushAutosave(true);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onExit();
+    };
+    window.addEventListener("pagehide", onExit);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onExit);
+      document.removeEventListener("visibilitychange", onVisibility);
+      onExit();
+    };
+  }, [flushAutosave]);
+
   const goToStep = (index: number) => {
     const target = Math.max(0, Math.min(index, TOTAL_STEPS - 1));
     if (target === stepIndex) return;
+    /* Back/Forward is also an exit from this step. Start its queued save now
+       rather than letting edits on the next screen replace the timer. */
+    void flushAutosave();
     // Every step transition owns ONE history entry so browser Back/Forward
     // moves between steps instead of leaving the app (audit A2/c2).
     const url = new URL(window.location.href);
@@ -102,11 +203,24 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
   };
 
   const saveAndAdvance = async (step: OnboardingStepName, patch: Partial<OnboardingDraft>) => {
+    if (pendingRef.current) return;
+    /* Lock edits and duplicate Continue clicks BEFORE awaiting anything. The
+       authoritative patch contains the complete current step, so its queued
+       debounce is redundant; only already-started autosaves need draining. */
+    pendingRef.current = true;
     setPending(true);
     setSaveStatus("Saving…");
     setFlowError(null);
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    autosaveQueue.current = null;
+    const outstanding = [...autosaveInFlight.current];
+    if (outstanding.length) await Promise.all(outstanding);
     setDraft((prev) => ({ ...prev, ...patch }));
     const token = await getAccessToken();
+    autosaveToken.current = token;
     const headers = {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -193,6 +307,7 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
       setSaveStatus("Save error");
       setFlowError("The preview server blinked for a moment and the save didn't land. Press Continue once more. Nothing was lost.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   };
@@ -203,6 +318,9 @@ export function OnboardingFlow({ initialDraft, initialStep }: OnboardingFlowProp
     draft,
     onBack: handleBack,
     onSave: (patch: Partial<OnboardingDraft>) => saveAndAdvance(currentStep, patch),
+    onDraftPatch: (patch: Partial<OnboardingDraft>) => {
+      if (!pendingRef.current) queueAutosave(currentStep, patch);
+    },
     pending,
     saveStatus,
   };

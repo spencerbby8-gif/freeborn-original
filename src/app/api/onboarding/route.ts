@@ -23,9 +23,11 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const { step, patch } = (body ?? {}) as {
+  const { step, patch, autosave } = (body ?? {}) as {
     step?: string;
     patch?: Partial<OnboardingDraft>;
+    /** A3: mid-screen draft persistence — saves fields, never advances the step. */
+    autosave?: boolean;
   };
 
   if (!step || !(STEP_ORDER as readonly string[]).includes(step)) {
@@ -67,7 +69,8 @@ export async function POST(request: Request) {
       user.email,
       step as OnboardingStepName,
       patch ?? {},
-      supabase
+      supabase,
+      { advance: !autosave }
     );
     return Response.json({ ok: true, step: nextStep });
   } catch (err) {
