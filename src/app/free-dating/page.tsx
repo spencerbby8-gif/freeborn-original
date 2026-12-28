@@ -30,7 +30,7 @@ export default async function FreeDatingPage() {
     <a className={styles.skip} href="#main-content">Skip to content</a>
     <header className={styles.header}>
       <div className={`${styles.wrap} ${styles.nav}`}>
-        <Link href="/" aria-label="Freeborn home" className={styles.brandLink}><Wordmark size="sm"/></Link>
+        <Link href="/" className={styles.brandLink}><Wordmark size="sm"/></Link>
         <nav aria-label="Main navigation" className={styles.navLinks}>
           <Link href="/guides">Guides</Link>
           <Link href="/safety">Safety</Link>
