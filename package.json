@@ -44,6 +44,7 @@
     "test:landing": "node scripts/prototype/landing-acceptance.cjs",
     "test:filter-storage": "node scripts/prototype/filter-storage-contracts.mjs",
     "test:landing-a11y": "node scripts/prototype/landing-a11y.cjs",
+    "test:a11y": "node scripts/qa/accessibility-axe.mjs",
     "test:discovery-presentation": "node scripts/prototype/discovery-presentation-contracts.mjs",
     "test:notification-receipts": "node scripts/prototype/notification-receipts-contracts.mjs",
     "test:bing-metadata": "node scripts/seo/bing-metadata-contracts.mjs && python3 -m unittest discover -s scripts/seo -p test_bing_metadata.py",

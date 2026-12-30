@@ -19,7 +19,7 @@ const resources=[
 export default function GuidesPage(){return <div className={styles.page}>
  <PageStructuredData path="/guides" name={title} description={description}/>
  <a className={styles.skip} href="#guides-content">Skip to guides</a>
- <header className={styles.header}><Link href="/" aria-label="Freeborn home" className={styles.brand}><Wordmark size="sm"/></Link><nav aria-label="Guide navigation"><Link href="/free-dating">Free features</Link><Link href="/safety">Safety</Link><Link href="/auth?mode=sign-in">Sign in</Link></nav></header>
+ <header className={styles.header}><Link href="/" className={styles.brand}><Wordmark size="sm"/></Link><nav aria-label="Guide navigation"><Link href="/free-dating">Free features</Link><Link href="/safety">Safety</Link><Link href="/auth?mode=sign-in">Sign in</Link></nav></header>
  <main id="guides-content"><section className={styles.hero}><p className={styles.kicker}>Freeborn field notes</p><h1>Useful questions.<br/>Clearer choices.</h1><p className={styles.intro}>Practical help for getting to know someone—without oversharing, treating a badge as proof of safety, or expecting a tool to guarantee a relationship.</p><p className={styles.date}>Edited {GUIDE_REVIEW_DATE}. Original examples are labeled fictional. External safety and comparison sources are identified where used.</p></section>
  <section className={styles.hub} aria-label="Dating guides and tools"><div className={styles.hubCards}>{resources.map(r=><Link key={r.href} href={r.href}><small>{r.category}</small><h2>{r.title}</h2><p>{r.description}</p></Link>)}</div></section></main>
  <footer className={styles.footer}>Freeborn · Adults 18+ · <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></footer>
