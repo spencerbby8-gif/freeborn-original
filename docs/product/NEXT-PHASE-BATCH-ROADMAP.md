@@ -1,5 +1,8 @@
 # Freeborn — Next-Phase Batch Roadmap
 
+> **2026-12-30 closeout:** #142, #144 and #145 are open and await one approving review; none is live. SB-02 is
+> no longer present. See `docs/operations/CLOSEOUT-2026-12-30.md`.
+
 **Status: PROPOSED — 2026-12-04. Owner approval required per batch before any build
 starts.** Nothing here is authorised work until its batch is approved.
 

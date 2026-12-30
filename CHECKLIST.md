@@ -1,5 +1,9 @@
 # FREEBORN — BUILD CHECKLIST & AGENT HANDOFF
 
+> **Update (later session, 2026-12-30):** read `docs/operations/CLOSEOUT-2026-12-30.md` first. It corrects rows
+> 0.1 SB-02 (function no longer exists), 0.4 (hosted API acceptance ran on Preview, 151/151) and 10b (Auth
+> templates now match). New: PR #145 (server-side suspension) awaits review. No box is ticked.
+
 > Owner-ruled status page. Read this before touching anything.
 > Last updated: 2026-12-04 — owner-directed documentation pass: security backlog + new
 > We-Met direction recorded (docs only; no task marked complete; nothing implemented).

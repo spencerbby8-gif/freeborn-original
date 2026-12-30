@@ -1,5 +1,9 @@
 # Freeborn — Security & Reliability Backlog
 
+> **2026-12-30 closeout:** SB-02 `bolt-runtime-patch-02f8068f` now returns 404 (not in the function list).
+> New, HIGH: suspension was enforced only by the web client (fix in PR #145, unmerged); direct REST photo reads
+> still ignore suspensions and blocks. See `docs/operations/CLOSEOUT-2026-12-30.md`.
+
 **Recorded:** 2026-12-04 · **Source:** full read-only project audit of 2026-12-04 against `main` @ `c32cec26a59717daac0fd4685eca8e26ebb3646a` (repo, hosted Supabase `ihwtpwlszegrjgakqsxx`, Vercel `prj_3Y6fEI3YedWsffXGHXWPwesu7BOL`).
 **Scope of this document:** documentation and backlog management only. No remediation, feature work, or configuration change is performed or authorized by this file.
 **Governing rules:** `AGENTS.md` (Build Constitution), `CHECKLIST.md` (owner rulings), `FREEBORN-WEB-APP-VERIFICATION-AND-WIRING-PROTOCOL (1).md` (v2.0), `SECURITY.md` (rotation runbook), corrected Onboarding Blueprint pins L1233 / L1288.
