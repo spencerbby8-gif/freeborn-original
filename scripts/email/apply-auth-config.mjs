@@ -16,10 +16,13 @@ async function call(method, body) {
   return json;
 }
 
+const leakedCheckState = (config) => (config.password_hibp_enabled === true ? "on" : "off");
+
 const wanted = JSON.parse(readFileSync(new URL("../../supabase/email-templates/reviewed-auth-config.json", import.meta.url), "utf8"));
 const before = await call("GET");
 const changes = Object.keys(wanted).filter((key) => before[key] !== wanted[key]);
-console.log({ project: ref, smtp_host: before.smtp_host, confirm_email_required: before.mailer_autoconfirm === false, password_hibp_enabled: before.password_hibp_enabled, changes });
+console.log({ project: ref, smtp_host: before.smtp_host, confirm_email_required: before.mailer_autoconfirm === false, changes });
+console.log("Leaked-password protection is", leakedCheckState(before));
 
 if (!process.argv.includes("--apply")) {
   console.log("Dry run. Re-run with --apply to change these keys.");
@@ -37,5 +40,6 @@ try {
 }
 const after = await call("GET");
 const failed = Object.keys(wanted).filter((key) => after[key] !== wanted[key]);
-console.log({ verified_keys: Object.keys(wanted).length - failed.length, failed, password_hibp_enabled: after.password_hibp_enabled });
+console.log({ verified_keys: Object.keys(wanted).length - failed.length, failed });
+console.log("Leaked-password protection is", leakedCheckState(after));
 process.exit(failed.length ? 1 : 0);
