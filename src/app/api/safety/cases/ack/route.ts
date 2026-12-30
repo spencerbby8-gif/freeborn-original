@@ -18,7 +18,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function POST(request: Request) {
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
-  const member = await getMember(request);
+  const member = await getMember(request, { allowSuspended: true });
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
   let body: unknown;

@@ -9,7 +9,7 @@ export const dynamic="force-dynamic";
  * Returning a reference proves persistence, NOT inbox receipt or human review. */
 export async function POST(request:Request){
  const blocked=rejectCrossOrigin(request);if(blocked)return blocked;
- const member=await getMember(request);if(!member)return Response.json({error:'Not signed in.'},{status:401});
+ const member=await getMember(request, { allowSuspended: true });if(!member)return Response.json({error:'Not signed in.'},{status:401});
  let body:unknown;try{body=await request.json();}catch{return Response.json({error:'Invalid request body.'},{status:400});}
  if(!body||typeof body!=='object')return Response.json({error:'Invalid request body.'},{status:400});
  const {message,email,topic} = body as {message?:unknown;email?:unknown;topic?:unknown};
@@ -35,6 +35,6 @@ export async function POST(request:Request){
  }catch{return Response.json({error:'Your request could not be saved. Please try again.'},{status:503});}
 }
 export async function GET(request:Request){
- const member=await getMember(request);if(!member)return Response.json({error:'Not signed in.'},{status:401});
+ const member=await getMember(request, { allowSuspended: true });if(!member)return Response.json({error:'Not signed in.'},{status:401});
  try{const {rows}=await db.execute(sql`select t.id,t.message,t.status,t.created_at,coalesce((select json_agg(json_build_object('id',r.id,'message',r.message,'createdAt',r.created_at) order by r.created_at) from public.support_replies r where r.ticket_id=t.id),'[]'::json) replies,(select case when delivery_status<>'unknown' then delivery_status else status end from public.member_email_outbox o where o.source_id=t.id and o.kind='support_ticket' limit 1) forwarding from public.support_requests t where t.account_id=${member.id}::uuid order by t.created_at desc limit 25`);return Response.json({tickets:rows},{headers:{'Cache-Control':'no-store'}});}catch{return Response.json({error:'Support history unavailable.'},{status:503});}
 }

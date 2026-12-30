@@ -6,6 +6,7 @@ import { likesQuotaPayload, utcDay } from "@/lib/daily-like-quota";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { suppressedUserIds } from "@/lib/identity-resolve";
 import { getMember } from "@/lib/app-auth";
+import { activeSuspensionSql } from "@/lib/suspension";
 import { ageFromBirthDate } from "@/lib/age";
 import { coordinateOrigin } from "@/lib/coordinate-origin";
 import { PREFERENCE_REGISTRY, ONBOARDING_GATE_SKIP_KEY, ONBOARDING_GATE_SKIP_VALUE, ONBOARDING_GATE_MIN_MUST_MATCH } from "@/lib/vault-schema";
@@ -295,6 +296,7 @@ async function readDiscovery(request: Request) {
         and ${userProfiles.discoverable} = true
         and ${userProfiles.onboardingStage} = 'ready'
         and ${userProfiles.handle} is distinct from 'preview_visitor'
+        and not ${activeSuspensionSql(userProfiles.email)}
         ${suppressed.length ? sql`and ${userProfiles.id} not in (${sql.raw(suppressed.map((u) => `'${u}'`).join(","))})` : sql``}`
     );
 

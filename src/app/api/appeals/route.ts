@@ -20,7 +20,7 @@ const REVIEW_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 
 /** Latest appeal status for the signed-in member. */
 export async function GET(request: Request) {
-  const member = await getMember(request);
+  const member = await getMember(request, { allowSuspended: true });
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
   const [latest] = await db
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   const crossOrigin=rejectCrossOrigin(request);if(crossOrigin)return crossOrigin;
-  const member = await getMember(request);
+  const member = await getMember(request, { allowSuspended: true });
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
   let body: unknown;

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, userProfiles } from "@/db/schema";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
+import { isSuspendedEmail } from "@/lib/suspension";
 
 export type Member = {
   id: string;
@@ -13,8 +14,15 @@ export type Member = {
  * Resolves the signed-in Supabase member from the request's Bearer token and
  * guarantees a local mirror profile exists (FK anchor for the preview room's
  * swipes, matches, and messages).
+ *
+ * Actively suspended members resolve to null. Only the routes a suspended
+ * member still needs (security check, appeals, support, safety cases, notices)
+ * pass allowSuspended.
  */
-export async function getMember(request: Request): Promise<Member | null> {
+export async function getMember(
+  request: Request,
+  options: { allowSuspended?: boolean } = {}
+): Promise<Member | null> {
   const supabase = await createSupabaseClientForApi(request);
   const {
     data: { user },
@@ -24,6 +32,7 @@ export async function getMember(request: Request): Promise<Member | null> {
     throw new Error("Member authentication is temporarily unavailable.");
   }
   if (!user?.email) return null;
+  if (!options.allowSuspended && (await isSuspendedEmail(user.email))) return null;
 
   const member: Member = {
     id: user.id,
