@@ -34,7 +34,7 @@ for (const step of manifest.steps) {
 
 const included = new Set(manifest.steps.map((step) => step.path));
 const excluded = new Set(manifest.excludedScheduling);
-check(excluded.size === 3, "all scheduling migrations must be explicitly excluded");
+check(excluded.size === 4, "all scheduling migrations must be explicitly excluded");
 for (const path of excluded) {
   check(existsSync(join(root, path)), `excluded scheduling file is missing: ${path}`);
   check(!included.has(path), `scheduling file must not be replayed: ${path}`);
