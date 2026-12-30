@@ -52,3 +52,4 @@ scripts/member-experience/.evidence/
 
 # Local settings/auth/provider-adapter evidence. Reviewed redacted copies live in docs.
 scripts/settings-audit/.evidence/
+auth-config-backup-*.json

@@ -53,6 +53,9 @@ jobs:
       - name: Environment isolation (blocking)
         run: npm run check:env
 
+      - name: Auth email templates match generator (blocking)
+        run: node scripts/email/build-auth-templates.mjs --check
+
       - name: Migration completeness and immutability (blocking)
         run: npm run check:migrations
 
