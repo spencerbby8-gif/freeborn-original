@@ -2,7 +2,9 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { mailConfigured, sendMemberEmail, SUPPORT_INBOX, validEmail, type Mail } from "@/lib/member-email";
 type Job={id:string;user_id:string;kind:string;source_id:string;peer_id:string|null;attempts:number;created_at:Date;unsubscribe_token:string};
-function appOrigin(){const u=new URL(process.env.NEXT_PUBLIC_APP_URL??'https://freeborndating.com');if(u.protocol!=='https:' && !['localhost','127.0.0.1'].includes(u.hostname))throw Error('invalid_app_origin');return u.origin;}
+function appOrigin(){const u=new URL(process.env.NEXT_PUBLIC_APP_URL??'https://freeborndating.com');if(u.protocol!=='https:' && !['localhost','127.0.0.1'].includes(u.hostname))throw Error('invalid_app_origin');
+ // Email links must open the public domain, never a deployment alias.
+ return u.hostname.endsWith('.vercel.app')?'https://freeborndating.com':u.origin;}
 async function prepare(job:Job):Promise<Mail|null>{
  const origin=appOrigin();
  if(job.kind==='support_ticket'){
@@ -43,7 +45,7 @@ async function prepare(job:Job):Promise<Mail|null>{
 /** Atomic SKIP LOCKED claims; bounded retries stay inside provider's 24h dedup window.
  * Stale uncertain sends older than 20h are failed, never blindly resent. */
 export async function dispatchMemberEmails(limit=10){
- if(!mailConfigured())return {configured:false,accepted:0,suppressed:0,failed:0};
+ if(!mailConfigured()){console.error('member_email_not_configured');return {configured:false,accepted:0,suppressed:0,failed:0};}
  await db.execute(sql`update public.member_email_outbox set status='failed',last_error='retry_window_expired' where status in ('pending','sending') and created_at<now()-interval '20 hours'`);
  const {rows:jobs}=await db.execute<Job>(sql`with due as (select id from public.member_email_outbox where attempts<8 and created_at>now()-interval '20 hours' and ((status='pending' and available_at<=now()) or (status='sending' and claimed_at<now()-interval '5 minutes')) order by available_at for update skip locked limit ${Math.min(20,Math.max(1,limit))}) update public.member_email_outbox o set status='sending',claimed_at=now(),attempts=o.attempts+1 from due where o.id=due.id returning o.*`);
  const result={configured:true,accepted:0,suppressed:0,failed:0};
@@ -54,6 +56,8 @@ export async function dispatchMemberEmails(limit=10){
   await db.execute(sql`update public.member_email_outbox set status='accepted',provider_id=${sent.id},accepted_at=now(),last_error=null where id=${job.id}::uuid`);result.accepted++;
  }catch(error){const code=error instanceof Error&&/^(mail_http_[0-9]{3}|mail_missing_id|invalid_recipient|mail_not_configured)$/.test(error.message)?error.message:'delivery_attempt_failed';
   const permanent=/^mail_http_4/.test(code)&&!['mail_http_429','mail_http_408'].includes(code);
+  // Job id, kind and a fixed code only: never recipients, content, keys or raw errors.
+  console.error('member_email_failed',job.id,job.kind,code,job.attempts);
   await db.execute(sql`update public.member_email_outbox set status=${permanent||job.attempts>=8?'failed':'pending'},last_error=${code},available_at=now()+interval '5 minutes' where id=${job.id}::uuid`);result.failed++;
  }}return result;
 }
