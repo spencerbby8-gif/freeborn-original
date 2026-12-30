@@ -33,3 +33,21 @@ older event sends a second copy. A non-2xx response makes Resend retry.
 
 ## Rollback
 Disable the webhook in Resend. Mail keeps being received and stored.
+
+## Verified on Production, 2026-12-30 (UTC)
+- Deployment `dpl_CkDiQMhdTSqHJ5Tj1rdj3wjy8sY3`, commit `f89b957`.
+- Unsigned, forged and one-hour-old signatures: 401.
+- Inbound `fce4849c-8303-411e-b6a9-b585de8f50fa` forwarded as `01a2c4e3-2d0a-7c30-881b-f6f98738bdb6`
+  (`delivered`, attachment intact). Four signed replays, two concurrent, returned the same id; one email.
+- SMTP as `support@` via `smtp.resend.com:465`: SPF, DKIM, DMARC pass.
+- Signup confirmation, password recovery, login: passed; auth mail SPF, DKIM, DMARC pass.
+  The QA account was then deleted (file cleanup reported pending).
+- "delivered" means the receiving server accepted the message. Inbox placement was not observed.
+
+## Open items
+1. Gmail "Send mail as" (above), then reply to a forwarded message and check "Show original".
+2. Apply templates: `SUPABASE_ACCESS_TOKEN=... node scripts/email/apply-auth-config.mjs`, then `--apply`.
+   Needs a token from an account with access to `ihwtpwlszegrjgakqsxx`.
+3. Application mail (welcome, ticket forwarding/acknowledgement, activity alerts) is off in Production:
+   `RESEND_API_KEY`, `FREEBORN_EMAIL_FROM`, `RESEND_WEBHOOK_SECRET` and `CRON_SECRET` are not set.
+   Review the queued outbox before enabling, so old messages are not sent by surprise.
