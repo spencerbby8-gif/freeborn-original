@@ -1,11 +1,13 @@
 import { Webhook } from "svix";
+import { isDeliveryEvent, recordDeliveryEvent } from "@/lib/email-delivery";
 import { forwardInbound } from "@/lib/support-forward";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Resend `email.received` webhook. Svix verifies the raw bytes and timestamp
+ * Resend `email.received` webhook. The Free plan allows one webhook endpoint, so
+ * this endpoint also records delivery events when it is subscribed to them. Svix verifies the raw bytes and timestamp
  * before anything is parsed. Never log sender, recipient or message content.
  */
 export async function POST(request: Request) {
@@ -19,7 +21,7 @@ export async function POST(request: Request) {
   const raw = await request.text();
   if (raw.length > 65536) return new Response(null, { status: 413 });
 
-  let event: { type?: string; data?: { email_id?: unknown } };
+  let event: { type?: string; created_at?: string; data?: { email_id?: unknown } };
   try {
     new Webhook(secret).verify(raw, {
       "svix-id": request.headers.get("svix-id") ?? "",
@@ -31,6 +33,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid webhook signature." }, { status: 401 });
   }
 
+  if (isDeliveryEvent(event?.type)) return recordDeliveryEvent(event);
   if (event?.type !== "email.received") return Response.json({ ok: true, ignored: "event_type" });
   const emailId = event.data?.email_id;
   if (typeof emailId !== "string" || !/^[0-9a-f-]{36}$/i.test(emailId)) {
