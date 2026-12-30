@@ -1,8 +1,9 @@
 # FREEBORN — BUILD CHECKLIST & AGENT HANDOFF
 
 > Owner-ruled status page. Read this before touching anything.
-> Last updated: 2026-12-04 — owner-directed documentation pass: security backlog + new
-> We-Met direction recorded (docs only; no task marked complete; nothing implemented).
+> Last updated: 2026-12-04 — **We-Met CLOSED** (owner merged PR #114 + fit fix PR #116;
+> evidence recorded below). Earlier the same day: owner-directed documentation pass
+> (security backlog + We-Met direction).
 >
 > **STANDING RULE (owner, 2026-12-04): after EVERY task the owner approves end-to-end,
 > update THIS checklist in the same delivery — mark the task `[x]` with the date and
@@ -58,10 +59,9 @@ All four Drive source files were downloaded in full (sizes match Drive's records
 
 ### UNFINISHED — owner-flagged
 
-- [ ] **WE-MET — IMPLEMENTED AND MERGED (PR #114, 2026-12-04); awaiting owner
-      end-to-end sign-off on the production fit fix (PR #116).**
-      The approved direction below shipped as PR #114 (merged; origin/main `05cc2cc`),
-      superseding the old immediate-on-match banner:
+- [x] **WE-MET — COMPLETE (owner-approved end-to-end, 2026-12-04).**
+      Shipped as **PR #114** (merged; `05cc2cc`) + production fit fix **PR #116**
+      (merged; `d8f5a00`), superseding the old immediate-on-match banner:
       - Never on match/chat open; eligibility **≥7 days** + genuine two-way conversation
         (built: reporter ≥2 and peer ≥4 messages, ≥48h active window — **product-spec
         confirmation of the activity threshold still open**; no threshold invented).
@@ -74,8 +74,9 @@ All four Drive source files were downloaded in full (sizes match Drive's records
       **Owner-reported defect (2026-12-04):** card rendered full-bleed, cutting corners/
       border/× on mobile — fixed in **PR #116** (branch `fix/wemmet-card-fit`, `mx-4` inset
       on all card stages + reply preview; measured left=16/right=vw-16 at six viewports;
-      walkthrough still 26/26; tsc/eslint/build green).
-      **Tick `[x]` with date + evidence when the owner approves PR #116 end-to-end.**
+      walkthrough still 26/26; tsc/eslint/build green). **Closed 2026-12-04: owner merged
+      PR #116 (end-to-end approval) — evidence: main `d8f5a00`, CI green (verify,
+      isolated-PostgreSQL, CodeQL), walkthrough 26/26, fit measurements at six viewports.**
 - [ ] **A.6 Comment-to-like** — built and merged (PR #111) but **not accepted**.
       Confirm with owner what they disagree with before reworking or removing.
 - [ ] **Production UI pass (PR #112)** — commit 79a3704 (we-met banner layout +
@@ -148,9 +149,9 @@ rulings above, and every unfinished item are unchanged by this section.
 
 - **Repo:** `github.com/spencerbby8-gif/freeborn-original` — `main` history:
   084531c (PR #111, A.6) → f1a71d4 (PR #112 merge, owner action) → 5000dc8
-  (docs pack) → 05cc2cc (PR #114, We-Met). Open: PR #116 (`fix/wemmet-card-fit`,
-  We-Met production fit fix). CI: verify + isolated-PostgreSQL contracts + CodeQL,
-  all green on merged PRs; PR #116 ephemeral clean-replay check already green.
+  (docs pack) → 05cc2cc (PR #114, We-Met) → d8f5a00 (PR #116, We-Met fit fix —
+  We-Met task CLOSED). CI: verify + isolated-PostgreSQL contracts + CodeQL green on
+  merged PRs; Supabase Preview failure is the known SB-03 (deferred to hardening).
   Proposed next-phase batch roadmap: `docs/product/NEXT-PHASE-BATCH-ROADMAP.md`
   (PROPOSED — owner approval required per batch).
 - **Hosted Supabase:** project `ihwtpwlszegrjgakqsxx`. On 2026-12-03 three migrations
