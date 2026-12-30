@@ -1,0 +1,3 @@
+{
+  "buildCommand": "node scripts/qa/preview-db-apply.mjs && npm run build"
+}
