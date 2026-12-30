@@ -16,6 +16,7 @@ import { writeFileSync } from "node:fs";
 import sharp from "sharp";
 
 const PRODUCTION_REF = "ihwtpwlszegrjgakqsxx";
+const VAULT_SAMPLE = { vaccination_stance: "prefer_not_to_say" };
 const PRODUCTION_HOSTS = ["freeborndating.com", "www.freeborndating.com", "freeborn-umber.vercel.app"];
 const app = (process.env.APP_BASE_URL ?? "").replace(/\/$/, "");
 const ref = process.env.PREVIEW_PROJECT_REF ?? "";
@@ -295,6 +296,21 @@ async function main() {
   check("cannot report self", selfReport.status === 400, short(selfReport));
   const report = await api(a, "/api/reports", { method: "POST", json: { profileId: c.id, reason: "harassment", details: "synthetic acceptance report" } });
   check("A reports C", report.status === 200 && report.body?.ok, { status: report.status, outcome: report.body?.outcome, severity: report.body?.severity, error: report.body?.error });
+
+  section = "private-vault";
+  const noConsent = await api(b, "/api/vault", { method: "POST", json: { entries: {} } });
+  check("private preferences cannot be saved before explicit consent", noConsent.status === 403, short(noConsent));
+  const consent = await api(b, "/api/vault/consent", { method: "POST", json: { accepted: true } });
+  check("explicit consent recorded", consent.status === 200, short(consent));
+  {
+    const saved = await api(b, "/api/vault", { method: "POST", json: { entries: VAULT_SAMPLE } });
+    check("encrypted private preference saved", saved.status === 200, short(saved));
+    const read = await api(b, "/api/vault");
+    check("it decrypts back to the same value", JSON.stringify(read.body?.entries) === JSON.stringify(VAULT_SAMPLE), { status: read.status, keys: Object.keys(read.body?.entries ?? {}) });
+    const other = await api(c, "/api/vault");
+    check("another member sees none of it", other.status === 200 && Object.keys(other.body?.entries ?? {}).length === 0, other.status);
+  }
+  check("removing consented data does not affect discovery eligibility", (await api(b, "/api/vault", { method: "DELETE" })).status === 200 && (await api(b, "/api/onboarding/state")).body?.completed === true);
 
   section = "datacenter-trust";
   // C only: exercises the real control from a hosting IP. Nothing is bypassed or edited.
