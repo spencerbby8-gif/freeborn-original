@@ -9,7 +9,7 @@ const timestampPattern = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/;
 
 /** Account-owned notices, newest first, with lossless microsecond keyset pagination. */
 export async function GET(request: Request) {
-  const member = await getMember(request);
+  const member = await getMember(request, { allowSuspended: true });
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const cursor = new URL(request.url).searchParams.get("cursor");
   let when: string | undefined, id: string | undefined;
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
-  const member = await getMember(request);
+  const member = await getMember(request, { allowSuspended: true });
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   let id: unknown;
   try { ({ id } = await request.json()); } catch { /* invalid below */ }

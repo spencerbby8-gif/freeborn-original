@@ -2,6 +2,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { getMember } from "@/lib/app-auth";
+import { isSuspendedEmail } from "@/lib/suspension";
 import {
   blockedUsers,
   eventInterests,
@@ -100,6 +101,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       row.discoverable === true &&
       row.onboardingStage === "ready";
     if (!isVisible) return notReadable();
+    if (await isSuspendedEmail(row.email)) return notReadable();
 
     const [ownerPriv] = await db
       .select({

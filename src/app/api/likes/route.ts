@@ -1,3 +1,4 @@
+import { isSuspendedEmail } from "@/lib/suspension";
 import { withMemberApiErrors } from "@/lib/member-api-errors";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -94,7 +95,7 @@ function validateNoteInput(
 
 async function profileCard(id: string) {
   const p = await getLocalProfile(id);
-  if (!p) return null;
+  if (!p || (await isSuspendedEmail(p.email))) return null;
   const [photo] = await db
     .select()
     .from(profilePhotos)
