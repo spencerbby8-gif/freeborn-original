@@ -9,7 +9,7 @@ It lives only in the Vercel Production variable `SUPPORT_FORWARD_TO`.
 | --- | --- |
 | Inbound `support@freeborndating.com` | Resend `email.received` webhook → `/api/email/inbound` → `SUPPORT_FORWARD_TO` |
 | Application mail | DB triggers → `member_email_outbox` → pg_cron `member-email-dispatch` → `/api/internal/email-dispatch` → Resend |
-| Delivery evidence | **Not active.** `/api/email/webhook` needs a second Resend webhook; the current plan allows one (used by inbound) |
+| Delivery evidence | **Code ready, not active until subscribed.** The single inbound webhook (`/api/email/inbound`) also records `email.delivered`, `email.bounced`, `email.complained` and `email.failed`; the owner must add those event types to that webhook in Resend after deploy. `/api/email/webhook` remains for a plan with a second webhook |
 | Auth mail | Supabase Auth SMTP (configured in Supabase, independent of the above) |
 
 ## Production variables
@@ -17,7 +17,14 @@ It lives only in the Vercel Production variable `SUPPORT_FORWARD_TO`.
 `RESEND_API_KEY` (sending-only, restricted to freeborndating.com),
 `FREEBORN_EMAIL_FROM=support@freeborndating.com`, `CRON_SECRET` (equal to Vault
 `email_dispatch_secret`), plus the three inbound variables. `RESEND_WEBHOOK_SECRET` is not set
-(see delivery evidence above), so bounces and complaints are not recorded: check them in Resend.
+(not needed for the single-webhook path). Until the delivery event types are subscribed, bounces
+and complaints are not recorded and suppression does not trigger: check them in Resend.
+
+## Quota (Resend Free)
+
+100 emails per UTC day and 3,000 per month, **shared** by application mail, Auth SMTP and inbound
+mail (received messages count). A `429` is retried every 5 minutes up to 8 attempts, so a mail that
+hits an exhausted daily quota more than about 40 minutes before midnight UTC ends as `failed`.
 
 ## Resend API keys
 
