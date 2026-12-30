@@ -94,3 +94,12 @@ test("ignores other recipients, loops and other event types", async () => {
   assert.equal((await POST(request({ type: "email.received", data: { email_id: "../x" } }))).status, 400);
   assert.equal(delivered, 0);
 });
+
+test("delivery events are never forwarded and malformed ones are rejected", async () => {
+  reset();
+  assert.equal((await POST(request({ type: "email.bounced", data: { email_id: id } }))).status, 400);
+  const other = "whsec_" + Buffer.from("a-different-secret-of-32-bytes!!").toString("base64");
+  const forged = request({ type: "email.bounced", created_at: new Date().toISOString(), data: { email_id: id } }, { secret: other });
+  assert.equal((await POST(forged)).status, 401);
+  assert.equal(delivered, 0);
+});
