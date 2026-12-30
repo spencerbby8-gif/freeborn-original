@@ -14,8 +14,14 @@ export async function POST(request:Request){
  if(typeof event.data?.email_id!=='string'||!Number.isFinite(Date.parse(event.created_at)))return Response.json({error:'Invalid event.'},{status:400});
  try{
  const {rows:known}=await db.execute(sql`select id from public.member_email_outbox where provider_id=${event.data.email_id} limit 1`);
- if(!known.length)return Response.json({error:'Send result not yet reconciled.'},{status:503});
+ if(!known.length){
+  // Provider webhooks are account-wide (auth, forwarding, other domains). Only ask for a
+  // redelivery while an outbox send is still waiting to record its provider id.
+  const {rows:inFlight}=await db.execute(sql`select 1 from public.member_email_outbox where status='sending' limit 1`);
+  if(inFlight.length)return Response.json({error:'Send result not yet reconciled.'},{status:503});
+  return Response.json({ok:true,ignored:true});
+ }
  await db.execute(sql`update public.member_email_outbox set delivery_status=${status},delivery_event_at=${event.created_at}::timestamptz where provider_id=${event.data.email_id} and (delivery_event_at is null or delivery_event_at<=${event.created_at}::timestamptz) and (delivery_status not in ('bounced','complained') or ${status} in ('bounced','complained'))`);
  return Response.json({ok:true});
- }catch{return Response.json({error:'Delivery evidence could not be recorded.'},{status:503});}
+ }catch{console.error('member_email_webhook_record_failed');return Response.json({error:'Delivery evidence could not be recorded.'},{status:503});}
 }
