@@ -7,7 +7,7 @@ import { db } from "@/db";
  * must be refused here as well.
  */
 export function activeSuspensionSql(email: SQLWrapper | string): SQL {
-  return sql`exists (select 1 from public.suspensions s where lower(s.email) = lower(${email}) and s.active)`;
+  return sql`exists (select 1 from suspensions s where lower(s.email) = lower(${email}) and s.active)`;
 }
 
 export async function isSuspendedEmail(email: string): Promise<boolean> {
