@@ -60,8 +60,11 @@ export function SuspendedExperience() {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(await res.blob());
       link.download = "freeborn-data-export.json";
+      document.body.appendChild(link);
       link.click();
-      URL.revokeObjectURL(link.href);
+      link.remove();
+      // Revoking synchronously can cancel the download.
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
     } catch {
       setProblem("The export could not be prepared. Please try again.");
     }
