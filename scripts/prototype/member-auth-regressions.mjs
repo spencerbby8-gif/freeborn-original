@@ -48,7 +48,7 @@ try{
  await check('Provider outage responses do not masquerade as a lost session',async()=>{S.authResponseError={status:503};try{await assert.rejects(()=>fixed.getMember(new Request('https://local.test')),/temporarily unavailable/);}finally{S.authResponseError=null;}});
  await check('Invalid token responses still resolve as unauthenticated',async()=>{S.authResponseError={status:401};try{assert.equal(await fixed.getMember(new Request('https://local.test')),null);}finally{S.authResponseError=null;}});
  await check('Upstream failure remains an error, not a fabricated signed-out result',async()=>{S.authError=true;await assert.rejects(()=>fixed.getMember(new Request('https://local.test')),/Auth unavailable/);});
- S.authError=false;
+ S.authError=false;S.user={id,email:'recreated@example.test',user_metadata:{}};
  await client.query('insert into suspensions (email) values ($1)',[S.user.email.toUpperCase()]);
  await check('An actively suspended member is refused by the server guard',async()=>assert.equal(await fixed.getMember(new Request('https://local.test')),null));
  await check('Appeal and support routes can opt in for a suspended member',async()=>assert.equal((await fixed.getMember(new Request('https://local.test'),{allowSuspended:true})).id,id));
