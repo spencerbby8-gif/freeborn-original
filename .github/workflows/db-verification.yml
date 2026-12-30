@@ -60,3 +60,6 @@ jobs:
           # service container (127.0.0.1:5432, postgres/postgres).
           FREEBORN_LOCAL_DB_NAME: freeborn_verify
         run: node scripts/db/local-replay.mjs
+
+      - name: Consolidated scheduler battery (real functions, shimmed cron/net/vault)
+        run: node scripts/db/scheduler-consolidation-test.mjs
