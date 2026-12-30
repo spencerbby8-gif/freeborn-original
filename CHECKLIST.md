@@ -11,6 +11,47 @@
 
 ---
 
+## VERIFIED STATUS — 2026-12-30 (start here)
+
+> Verified against `main` @ `c33e044`, Production deployment `dpl_BL9BBnvAUkTJmzCYC3mUMFd7gTnF`
+> (same commit, READY) and hosted Supabase `ihwtpwlszegrjgakqsxx`. Where this section and the
+> older text below differ, **this section is the current fact**. Older text is kept as history.
+> **No box here records a new owner acceptance.** `[ ]` means not accepted, even when code is live.
+> Full detail: `docs/operations/STATUS-2026-12-30.md`.
+
+**Frontier:** unchanged at A.5 for acceptance. **Production is well past it in code.**
+
+### Ledger, in dependency order
+
+| # | Task | Previous status | Actual status | Evidence | Remaining / gate | Next action |
+|---|---|---|---|---|---|---|
+| 1 | [ ] 0.1 SB-01 credentials | Open, "immediate" | **Partly unverified.** Legacy `anon` and `service_role` keys still enabled | Management API 2026-12-30. Historical Netlify and engine keys not re-tested | Owner: rotate; revoke the tokens pasted into the 2026-12-30 session | Owner |
+| 2 | [ ] 0.1 SB-02 `bolt-runtime-patch-02f8068f` | Unknown function | **Identified:** serves one static 41,921-byte diff of an unrelated "Bolt" app. No env or database access, `verify_jwt=false`, 0 calls in 23 h | Source downloaded and decoded without running | Owner approval to delete | Delete |
+| 3 | [ ] 0.2 A.6 (PR #111) and PR #112 | Merged, rejected | Unchanged; both are live in Production | `main` history | Owner: keep, rework or revert | Owner |
+| 4 | [ ] 0.3 We-Met | Awaiting PR #116 approval | PR #116 merged; **PR #120 then changed the gate**. Owner (2026-12-30) still holds acceptance open | Unmerged PR #121 records a partial owner check on 12-05. Production now has 0 matches and 0 outcomes | Owner acceptance of the fit fix and a real match at least 7 days old | Owner |
+| 5 | [ ] 0.5 We-Met threshold | Built: ≥7 days, ≥2 / ≥4 messages, ≥48 h | Code is **≥7 days and ≥1 message from each member** | `src/lib/wemmet-eligibility.ts` | Owner confirms the rule | Owner |
+| 6 | [ ] 0.4 Isolated test environment | Not available | A Preview Supabase project `tqiyuqbyypidwvaawrgj` exists and previews use it. The supplied token cannot access it | Vercel variables; host responds | Owner: approve it, grant access, supply two test inboxes | Unblocks #8, #9 |
+| 7 | [ ] A.7 daily likes cap | "Not started" | **Built and live** (PR #118) | Contracts in CI; PR #121 records owner "passed independent verification" | Owner confirms (merge or restate #121) | Tick on confirmation |
+| 8 | [ ] Batch 1 core readiness | Not run | **Blocked**; partial read-only evidence only | Public pages render; 8 member APIs return 401; foreign-origin write 403; 59/59 tables RLS forced; account deletion covers all 44 child tables | #6 | Six-point walkthrough |
+| 9 | [ ] Batch 2 member experience | "Local only, not released" | **Merged (PR #97) and migrations applied**, without recorded release-gate acceptance | Hosted tables, `dismissed_before`, `file` media kind | #6, physical-device calls; story purge is unscheduled | Run the gate against what is live |
+| 10 | [ ] Email dispatch (PRs #140, #141) | Mail never sent | **Scheduled and sending**: provider accepted 10 messages on 12-30. **Delivery and bounce events not recorded** | `pg_net` responses; webhook returns 503 | Review PR #142, then subscribe events in Resend | Merge #142 |
+| 10b | [ ] Branded Auth emails (PR #138) | "All nine branded" (merged) | **Not applied to Production.** Only signup confirmation is Freeborn-branded | Hosted Auth config compared with `reviewed-auth-config.json`: 3 of 22 settings match | Owner approves a hosted Auth config change | `node scripts/email/apply-auth-config.mjs` (dry run), then `--apply` |
+| 11 | [ ] Scheduler quota | Not assessed | **Proposal tested locally, not applied** | `docs/operations/SUPABASE-SCHEDULER-REPORT.md` | Owner approves hosted SQL | Apply |
+| 12 | [ ] Batch 3 remainder | Proposed | Cap done. No per-minute like throttle (SB-05), no We-Met funnel events | Source | Batch approval | After 0/1 |
+| 13 | [ ] Batch 4 Common Ground → Real Plans | Future | Not started | No code | **Blocked behind Batch 1 PASS** | After #8 |
+| 14 | [ ] Batch 5 (A.8 + A.10), Batch 6 (incl. A.9) | Not started | Not started | No matching code | Batch 1, and owner re-baseline | After #8 |
+| 15 | [ ] Batch 7 growth/SEO | "Exists locally" | **Pages are live** (7 checked, all 200). Search baseline still missing | HTTP checks | Owner: accept the release; supply console exports | Observe |
+| 16 | [ ] Batch 8 security hardening | Deferred | Partly changed, see the backlog | `docs/security/SECURITY-AND-RELIABILITY-BACKLOG.md` | After product batches | Later |
+| 17 | [ ] Batch 9 deferred | Founder-gated | Unchanged | Blueprint Part 13 | Founder answers | Later |
+
+### Needs the owner soon
+
+- [ ] `https://freeborn.netlify.app` still serves a second copy of the app (sign-in 200, health 500) and Netlify still builds previews. Unpublish and disconnect it.
+- [ ] Branch-scoped Preview variables hold database connection strings as **plain** type. Make them Sensitive or delete the stale ones.
+- [ ] PRs #117 and #121 (checklist) conflict with each other and with this section. Close #117; decide #121.
+
+---
+
 ## ⚠️ CURRENT STATUS — READ FIRST
 
 **The project is at A.5. The owner does not agree with the work delivered after A.5.**

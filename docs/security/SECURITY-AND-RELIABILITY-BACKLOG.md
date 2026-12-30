@@ -6,6 +6,25 @@
 
 ---
 
+## Re-verification — 2026-12-30 (read-only; nothing remediated)
+
+| ID | Previous | Now | Next |
+|---|---|---|---|
+| SB-01 | Reported live 10-27 | Legacy `anon` and `service_role` keys still enabled. Historical keys not re-tested. GitHub returned no secret-scanning alerts. Engine variables were last updated 11-07, which does not prove rotation | Owner rotates; revoke tokens shared in chat |
+| SB-02 | Unknown provenance | Static public file server for an unrelated 41,921-byte patch (SHA-256 `0b5cb000…e5367`); no secrets matched, no env or DB use, 0 calls in 23 h | Owner approves deletion |
+| SB-03 | 62 vs 37 | 71 ledger entries vs 40 files; Supabase Preview still failing | Deferred |
+| SB-04 | Min length 6 | **Min length 12.** HIBP off, CAPTCHA off; owner MFA not checked | Owner |
+| SB-05 | No cap, no throttle | Daily cap shipped; no per-minute throttle | Batch 3 |
+| SB-06 | FB-15 appears inert | **FB-15 is scheduled every minute and has run since 11-02** (18 retention jobs completed) | Owner confirms enabled is intended |
+| SB-07 | Gaps | Not re-surveyed | Deferred |
+| SB-08 | Not verified | RLS forced on 59/59; member-session matrix still not run | Needs test environment |
+| SB-09 | Not started | `db-verification.yml` exists; `scripts/verification/` does not | Deferred |
+| SB-10 | Gap | Signed-out public pages walked only | Needs test accounts |
+
+New: branch Preview database strings stored as plain-type variables; `freeborn.netlify.app` still public.
+
+---
+
 ## 0. How to read this backlog
 
 | Field | Meaning |

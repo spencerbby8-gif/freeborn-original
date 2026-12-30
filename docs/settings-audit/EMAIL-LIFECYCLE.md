@@ -1,5 +1,9 @@
 # Freeborn email and notification lifecycle
 
+> **Update 2026-12-30:** this file is the design record. Production now has the sender and a
+> scheduler (`member-email-dispatch`); delivery events are not yet recorded. Live wiring:
+> `docs/SUPPORT-EMAIL.md`.
+
 ## How many emails should a new member receive?
 
 These are the **intended configured flows**, not observed inbox deliveries. The authentication method matters; a Gmail address alone does not mean Google OAuth.
