@@ -46,13 +46,6 @@ jobs:
       - name: Static migration validation (hashes, order, exclusions)
         run: npm run check:migrations
 
-      - name: Ephemeral replay + catalog contract + RLS/GRANT assertions
-        env:
-          # Defaults in scripts/db/local-replay.mjs already target this
-          # service container (127.0.0.1:5432, postgres/postgres).
-          FREEBORN_LOCAL_DB_NAME: freeborn_verify
-        run: node scripts/db/local-replay.mjs
-
       - name: Email delivery, suppression and concurrency tests (real routes, local database)
         env:
           SUPABASE_TRANSACTION_POOLER: postgresql://postgres:postgres@127.0.0.1:5432/fb_mail
@@ -60,3 +53,10 @@ jobs:
           FREEBORN_LOCAL_DB_NAME=fb_mail FREEBORN_LOCAL_DB_URL=$SUPABASE_TRANSACTION_POOLER node scripts/db/local-replay.mjs --keep > /dev/null
           npx esbuild scripts/trust/email-delivery.test.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=scripts/trust/.email-delivery.build.mjs --packages=external
           node --test scripts/trust/.email-delivery.build.mjs
+
+      - name: Ephemeral replay + catalog contract + RLS/GRANT assertions
+        env:
+          # Defaults in scripts/db/local-replay.mjs already target this
+          # service container (127.0.0.1:5432, postgres/postgres).
+          FREEBORN_LOCAL_DB_NAME: freeborn_verify
+        run: node scripts/db/local-replay.mjs
