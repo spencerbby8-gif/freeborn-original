@@ -316,10 +316,10 @@ async function main() {
   // C only: exercises the real control from a hosting IP. Nothing is bypassed or edited.
   check("before the security check, B's unrelated viewer can see C", has(await deck(a), c));
   const door = await api(c, "/api/security/check", { method: "POST" });
-  check("security check suspends a datacenter sign-in", door.body?.suspended === true && door.body?.reason === "datacenter_ip", { status: door.status, suspended: door.body?.suspended, reason: door.body?.reason });
+  check("security check suspends a datacenter sign-in without disclosing detection detail", door.body?.suspended === true && !("reason" in door.body), { status: door.status, keys: Object.keys(door.body ?? {}) });
   if (door.body?.suspended === true) {
     const direct = await deck(c);
-    check("suspended member is refused by the discovery API", direct.status === 401 || direct.status === 403, { status: direct.status, profilesReturned: ids(direct).length });
+    check("suspended member is refused by the discovery API", direct.status === 403, { status: direct.status, profilesReturned: ids(direct).length });
     const stillListed = has(await deck(a), c);
     check("suspended member is removed from other members' decks", !stillListed, { stillListed });
     const act = await api(c, "/api/likes", { method: "POST", json: { profileId: b.id, choice: "pass" } });
