@@ -1,6 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, matches, messageReactions, messages } from "@/db/schema";
+import { memberExclusions, matches, messageReactions, messages } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { isUuid } from "@/lib/uuid";
@@ -46,9 +46,9 @@ export async function POST(request: Request) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(least(${member.id}::text, ${otherId}::text) || ':' || greatest(${member.id}::text, ${otherId}::text), 0))`);
     const [live]=await tx.select({id:matches.id}).from(matches).where(and(eq(matches.id,msg.matchId),inArray(matches.status,["active","archived"]))).for('update');
     if(!live)return {denied:true as const};
-    const [block]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,otherId)),
-      and(eq(blockedUsers.blockerId,otherId),eq(blockedUsers.blockedId,member.id))
+    const [block]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,otherId)),
+      and(eq(memberExclusions.blockerId,otherId),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if(block)return {denied:true as const};
     // A deleted message can disappear while the pair lock is being acquired.

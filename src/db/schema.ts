@@ -23,6 +23,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  pgView,
 } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({
@@ -829,9 +830,11 @@ export const appeals = pgTable(
        the runbook in REVIEW-SURFACE-DESIGN.md, which records it in
        moderation_actions in the same transaction. */
     reviewedBy: text("reviewed_by"),
+    accountId: uuid("account_id"),
+    suspensionId: uuid("suspension_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(utcNow),
   },
-  (t) => [index("appeals_email_idx").on(t.email)]
+  (t) => [index("appeals_email_idx").on(t.email), index("appeals_account_idx").on(t.accountId, t.createdAt)]
 );
 
 /** Suspended accounts — datacenter/automated signups land here and are
@@ -840,7 +843,15 @@ export const suspensions = pgTable(
   "suspensions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /* Original address, kept for audit. Identity is accountId (the Auth user
+       id); null only for legacy rows an operator has not mapped. No FK: the
+       record must survive account deletion. */
     email: text("email").notNull(),
+    accountId: uuid("account_id"),
+    source: text("source"),
+    createdBy: text("created_by"),
+    identityBasis: text("identity_basis"),
+    accountDeletedAt: timestamp("account_deleted_at", { withTimezone: true }),
     ip: text("ip"),
     /* Default aligned with the door's label for datacenter-IP blocks
        (audit A10/D1). Declaration only — the live column default changes
@@ -858,8 +869,27 @@ export const suspensions = pgTable(
     liftNote: text("lift_note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(utcNow),
   },
-  (t) => [index("suspensions_email_idx").on(t.email)]
+  (t) => [index("suspensions_email_idx").on(t.email), index("suspensions_account_idx").on(t.accountId, t.createdAt)]
 );
+
+/** Append-only audit trail, written by database triggers. */
+export const suspensionEvents = pgTable("suspension_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  suspensionId: uuid("suspension_id").notNull(),
+  accountId: uuid("account_id"),
+  action: text("action").notNull(),
+  actor: text("actor").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(utcNow),
+});
+
+/** blocked_users plus both directions of every active suspension. Use for
+    "may these two interact" checks; never for writes or a member's block list. */
+export const memberExclusions = pgView("member_exclusions", {
+  id: uuid("id").notNull(),
+  blockerId: uuid("blocker_id").notNull(),
+  blockedId: uuid("blocked_id").notNull(),
+}).existing();
 
 /* --- Moderation audit log ---------------------------------------------------
    Append-only record of human moderation acts, written by the operator runbook

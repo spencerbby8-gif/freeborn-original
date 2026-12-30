@@ -1,3 +1,5 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
+import { refuseSuspended } from "@/lib/access-guard";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -31,12 +33,14 @@ const COMPLETENESS_FIELDS = [
   "heightCmProfile",
 ] as const;
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const supabase = await createSupabaseClientForApi(request);
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
 
   const { data: row } = await supabase
     .from("user_profiles")
@@ -219,7 +223,7 @@ const REGISTRY_FIELDS: RegistryField[] = Object.values(PREFERENCE_REGISTRY)
     d.sensitivity === "public" && typeof d.apiField === "string" && typeof d.column === "string")
   .map((d) => ({ def: d, apiField: d.apiField, column: d.column }));
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
   const supabase = await createSupabaseClientForApi(request);
@@ -227,6 +231,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
 
   let body: unknown;
   try {
@@ -329,3 +335,6 @@ export async function POST(request: Request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ ok: true });
 }
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);

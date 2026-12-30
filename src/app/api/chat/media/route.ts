@@ -2,7 +2,7 @@ import { CHAT_FILE_TYPES, CHAT_FILE_MAX, chatFileMime, validChatFileBytes } from
 import { decideMatchAccess, type MatchLifecycleStatus } from "@/lib/match-lifecycle";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, chatMedia, matches, userProfiles } from "@/db/schema";
+import { memberExclusions, chatMedia, matches, userProfiles } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { isBlockedPair } from "@/lib/conversation-access";
@@ -121,9 +121,9 @@ export async function POST(request: Request) {
     const [live]=await tx.select().from(matches).where(eq(matches.id,matchId)).for('update');
     if(!live||(live.userA!==member.id&&live.userB!==member.id))return {error:'missing' as const};
     if(!decideMatchAccess({status:live.status as MatchLifecycleStatus,isParticipant:true,isActor:live.unmatchedBy===member.id,hasMessages:false,action:'send_message'}).allow)return {error:'closed' as const};
-    const [block]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,otherId)),
-      and(eq(blockedUsers.blockerId,otherId),eq(blockedUsers.blockedId,member.id))
+    const [block]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,otherId)),
+      and(eq(memberExclusions.blockerId,otherId),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if(block)return {error:'closed' as const};
     const [recipient]=await tx.select({name:userProfiles.displayName,privacy:userProfiles.messagePrivacy}).from(userProfiles).where(eq(userProfiles.id,otherId)).for('share');

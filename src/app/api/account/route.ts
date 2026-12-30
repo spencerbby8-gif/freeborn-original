@@ -1,3 +1,4 @@
+import { refuseSuspended } from "@/lib/access-guard";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, userProfiles } from "@/db/schema";
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
   /* CSRF: this POST can deactivate or PERMANENTLY DELETE the account,
      including auth.users. rejectCrossOrigin() no-ops on the GET above. */
   const crossOrigin = rejectCrossOrigin(request);
@@ -59,6 +62,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
   /* CSRF: this POST can deactivate or PERMANENTLY DELETE the account,
      including auth.users. rejectCrossOrigin() no-ops on the GET above. */
   const crossOrigin = rejectCrossOrigin(request);

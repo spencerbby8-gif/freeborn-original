@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, userProfiles } from "@/db/schema";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
-import { isSuspendedEmail } from "@/lib/suspension";
+import { isAccountSuspended } from "@/lib/suspension";
+import { suspendedMayAccess } from "@/lib/access";
 
 export type Member = {
   id: string;
@@ -15,14 +16,11 @@ export type Member = {
  * guarantees a local mirror profile exists (FK anchor for the preview room's
  * swipes, matches, and messages).
  *
- * Actively suspended members resolve to null. Only the routes a suspended
- * member still needs (security check, appeals, support, safety cases, notices)
- * pass allowSuspended.
+ * Backstop for the central gate in src/middleware.ts: an actively suspended
+ * member resolves to null outside the routes listed in src/lib/access.ts. A
+ * failed suspension lookup throws, so it never grants access.
  */
-export async function getMember(
-  request: Request,
-  options: { allowSuspended?: boolean } = {}
-): Promise<Member | null> {
+export async function getMember(request: Request): Promise<Member | null> {
   const supabase = await createSupabaseClientForApi(request);
   const {
     data: { user },
@@ -32,7 +30,7 @@ export async function getMember(
     throw new Error("Member authentication is temporarily unavailable.");
   }
   if (!user?.email) return null;
-  if (!options.allowSuspended && (await isSuspendedEmail(user.email))) return null;
+  if (!suspendedMayAccess(new URL(request.url).pathname, request.method) && (await isAccountSuspended(user.id))) return null;
 
   const member: Member = {
     id: user.id,

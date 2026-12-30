@@ -11,7 +11,7 @@ export const GET=featureRoute(async(request:Request,ctx:{params:Promise<{id:stri
  const {id}=await ctx.params;if(!isUuid(id))return Response.json({error:"Story not found."},{status:404});
  const own=await readableStory(id,me.id);if(!own||own.author_id!==me.id)return Response.json({error:"Story not found."},{status:404});
  const result=await db.execute(sql`select v.viewer_id as id,u.display_name as name,v.viewed_at as "viewedAt"
- from public.story_views v join public.user_profiles u on u.id=v.viewer_id where v.story_id=${id}::uuid and not exists(select 1 from public.blocked_users b where (b.blocker_id=${me.id}::uuid and b.blocked_id=v.viewer_id) or (b.blocked_id=${me.id}::uuid and b.blocker_id=v.viewer_id)) order by v.viewed_at desc`);
+ from public.story_views v join public.user_profiles u on u.id=v.viewer_id where v.story_id=${id}::uuid and not exists(select 1 from public.member_exclusions b where (b.blocker_id=${me.id}::uuid and b.blocked_id=v.viewer_id) or (b.blocked_id=${me.id}::uuid and b.blocker_id=v.viewer_id)) order by v.viewed_at desc`);
  return Response.json({viewers:result.rows},{headers:{"Cache-Control":"private, no-store"}});
 });
 export const POST=featureRoute(async(request:Request,ctx:{params:Promise<{id:string}>})=>{

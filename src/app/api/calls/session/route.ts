@@ -1,6 +1,7 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { and, desc, eq, gt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, callSessions, matches } from "@/db/schema";
+import { memberExclusions, callSessions, matches } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { isBlockedPair } from "@/lib/conversation-access";
 import { callSessionView } from "@/lib/call-session-server";
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
  * the POST enforces: a ring must not surface a conversation that has since been
  * blocked in either direction.
  */
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
     .innerJoin(matches,eq(matches.id,callSessions.matchId))
     .where(and(eq(callSessions.calleeId,member.id),eq(callSessions.status,"ringing"),
       gt(callSessions.expiresAt,sql`now()`),eq(matches.status,"active"),
-      sql`not exists (select 1 from ${blockedUsers} b where (b.blocker_id=${callSessions.callerId} and b.blocked_id=${callSessions.calleeId}) or (b.blocker_id=${callSessions.calleeId} and b.blocked_id=${callSessions.callerId}))`))
+      sql`not exists (select 1 from ${memberExclusions} b where (b.blocker_id=${callSessions.callerId} and b.blocked_id=${callSessions.calleeId}) or (b.blocker_id=${callSessions.calleeId} and b.blocked_id=${callSessions.callerId}))`))
     .orderBy(desc(callSessions.createdAt)).limit(1);
   const row=result?.call;
   if (!row) return Response.json({ incoming: null }, noStore);
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
 }
 
 /** POST /api/calls/session — the only way to mint call-topic authority. */
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -76,9 +77,9 @@ export async function POST(request: Request) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(least(${member.id}::text, ${calleeId}::text) || ':' || greatest(${member.id}::text, ${calleeId}::text), 0))`);
     const [liveMatch]=await tx.select().from(matches).where(eq(matches.id,matchId)).for('update');
     if(!liveMatch || liveMatch.status!=="active" || (liveMatch.userA!==member.id && liveMatch.userB!==member.id))return {denied:true as const};
-    const [blocked]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,calleeId)),
-      and(eq(blockedUsers.blockerId,calleeId),eq(blockedUsers.blockedId,member.id))
+    const [blocked]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,calleeId)),
+      and(eq(memberExclusions.blockerId,calleeId),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if(blocked)return {denied:true as const};
     await tx.update(callSessions)
@@ -103,3 +104,6 @@ export async function POST(request: Request) {
   if ('limited' in row) return Response.json({ error: "Too many call attempts. Please wait a moment." }, { status: 429 });
   return Response.json(await callSessionView(row.created, member.id), { headers: { "Cache-Control": "private, no-store" } });
 }
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);

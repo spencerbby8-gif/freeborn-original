@@ -18,7 +18,7 @@ async function prepare(job:Job):Promise<Mail|null>{
  if(suppressed.length)return null;
  if(['match','message','like'].includes(job.kind)){
   if(recipient.profile_status!=='active')return null;
-  const {rows:[allowed]}=await db.execute<{enabled:boolean;blocked:boolean}>(sql`select coalesce((select case ${job.kind} when 'match' then matches when 'message' then messages else likes end from public.member_email_preferences where user_id=${job.user_id}::uuid),false) enabled,exists(select 1 from public.blocked_users where (blocker_id=${job.user_id}::uuid and blocked_id=${job.peer_id}::uuid) or (blocked_id=${job.user_id}::uuid and blocker_id=${job.peer_id}::uuid)) blocked`);
+  const {rows:[allowed]}=await db.execute<{enabled:boolean;blocked:boolean}>(sql`select coalesce((select case ${job.kind} when 'match' then matches when 'message' then messages else likes end from public.member_email_preferences where user_id=${job.user_id}::uuid),false) enabled,exists(select 1 from public.member_exclusions where (blocker_id=${job.user_id}::uuid and blocked_id=${job.peer_id}::uuid) or (blocked_id=${job.user_id}::uuid and blocker_id=${job.peer_id}::uuid)) blocked`);
   if(!allowed?.enabled||allowed.blocked)return null;
   if(job.kind==='match'){
    const {rows}=await db.execute(sql`select 1 from public.matches where id=${job.source_id}::uuid and status='active' and ${job.user_id}::uuid in (user_a,user_b)`);if(!rows.length)return null;

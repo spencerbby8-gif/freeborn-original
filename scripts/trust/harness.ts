@@ -1781,7 +1781,7 @@ const src = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.ur
 
   const reactSrc = src("src/app/api/chat/reactions/route.ts");
   ok("[17] a reaction requires an active or archived unblocked thread",
-    /inArray\(matches\.status,\["active","archived"\]\)/.test(reactSrc) && /from\(blockedUsers\)/.test(reactSrc) && /pg_advisory_xact_lock/.test(reactSrc));
+    /inArray\(matches\.status,\["active","archived"\]\)/.test(reactSrc) && /from\(memberExclusions\)/.test(reactSrc) && /pg_advisory_xact_lock/.test(reactSrc));
 
   const likeSrc = src("src/app/api/likes/route.ts");
   ok("[17] a second mutual like cannot resurrect a severed pair",
@@ -2205,7 +2205,7 @@ console.log("\n[22] policy refusals are permanent; transport failures are not");
       /decideMatchAccess\(\{[\s\S]*?\}\);/.test(threadBlock));
   ok("[22] thread write facts use the match row and independently recheck bilateral blocks",
     /status: effectiveStatus/.test(threadBlock) && /isActor: match\.unmatchedBy === member\.id/.test(threadBlock) &&
-      /from\(blockedUsers\)/.test(get) && /blocks\.some\(block=>block\.blockerId===member\.id\)/.test(get));
+      /from\(memberExclusions\)/.test(get) && /blocks\.some\(block=>block\.blockerId===member\.id\)/.test(get));
   ok("[22] the route does not hand-roll lifecycle rules the table already owns",
     !/status === "unmatched"/.test(threadBlock) && !/status !== "active"/.test(threadBlock));
 
@@ -2535,7 +2535,7 @@ console.log("\n[24] design system — the shared control contract, the migration
     iceSrc.includes("isCallSessionLive(session)") && iceSrc.includes("isCallRelationshipAvailable(session)") && iceSrc.includes('relayStatus: turn ? "configured-unverified" : "unconfigured"'));
   ok("[26] the server, not a client topic, mints call authority",
     sessionSrc.includes("pg_advisory_xact_lock") && sessionSrc.includes("isBlockedPair(member.id, calleeId)") &&
-    sessionSrc.includes('liveMatch.status!=="active"') && sessionSrc.includes("from(blockedUsers)") && sessionSrc.includes("tx.insert(callSessions)"));
+    sessionSrc.includes('liveMatch.status!=="active"') && sessionSrc.includes("from(memberExclusions)") && sessionSrc.includes("tx.insert(callSessions)"));
   ok("[26] incoming rings are re-read from the server before display",
     listenerSrc.includes("getCallSession(hint.callId)") && listenerSrc.includes("session.calleeId !== user.id") &&
     listenerSrc.includes("from: session.peer"));

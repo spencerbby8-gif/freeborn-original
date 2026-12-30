@@ -1,8 +1,10 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
+import { refuseSuspended } from "@/lib/access-guard";
 import { normalizeStepName, type OnboardingStepName } from "@/lib/onboarding-data";
 import { draftFromDb, ensureProfileRow } from "@/lib/onboarding-store";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const supabase = await createSupabaseClientForApi(request);
   const {
     data: { user },
@@ -11,6 +13,8 @@ export async function GET(request: Request) {
   if (!user || !user.email) {
     return Response.json({ error: "Not signed in." }, { status: 401 });
   }
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
 
   const profile = await ensureProfileRow(user.id, user.email, supabase);
   if (!profile) {
@@ -26,3 +30,5 @@ export async function GET(request: Request) {
   const draft = await draftFromDb(user.id, supabase);
   return Response.json({ completed: false, draft, initialStep });
 }
+
+export const GET = withSignedPhotos(getHandler);
