@@ -317,8 +317,11 @@ async function main() {
   }
 
   section = "account-deletion";
-  check("before deletion, C's deck lists A", has(await deck(c), a));
-  for (const user of [a, b, c]) {
+  const viewer = await signup("d"); // C is suspended by now, so it cannot be the observer
+  await onboard(viewer, { name: "Qa Dogwood", gender: "man", showGenders: ["woman"], rgb: { r: 90, g: 60, b: 120 } });
+  section = "account-deletion";
+  check("before deletion, an unrelated member's deck lists A", has(await deck(viewer), a));
+  for (const user of [a, b, c, viewer]) {
     const res = await api(user, "/api/account", { method: "POST", json: { action: "delete" } });
     user.deletionToken = res.body?.deletionToken;
     user.deleted = res.status === 200 || res.status === 202;
@@ -327,7 +330,7 @@ async function main() {
     check(`${user.label}: cannot sign in again`, login.status >= 400 || !login.body?.access_token, login.status);
     const old = await deck(user);
     check(`${user.label}: old access token refused`, old.status === 401 || old.status === 403, old.status);
-    if (user === a) check("deleted member leaves other decks immediately", lacks(await deck(c), a));
+    if (user === a) check("deleted member leaves other decks immediately", lacks(await deck(viewer), a));
     if (user.deletionToken) {
       const st = await api(null, `/api/account/deletion-status?token=${encodeURIComponent(user.deletionToken)}`);
       note(`${user.label}: deletion status`, { status: st.body?.status, completed: st.body?.completed });
