@@ -16,7 +16,7 @@ export async function GuidePage({path,title,eyebrow,updated,description,faqs=[],
   <PageStructuredData path={path} name={title} description={description}/>
   {faqs.length>0&&<script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{__html:JSON.stringify(faqLd).replace(/</g,'\\u003c')}}/>}
   <a className={styles.skip} href="#guide-content">Skip to guide</a>
-  <header className={styles.header}><Link href="/" aria-label="Freeborn home" className={styles.brand}><Wordmark size="sm"/></Link><nav aria-label="Guide navigation"><Link href="/guides">Guides</Link><Link href="/free-dating">Free features</Link><Link href="/safety">Safety</Link></nav></header>
+  <header className={styles.header}><Link href="/" className={styles.brand}><Wordmark size="sm"/></Link><nav aria-label="Guide navigation"><Link href="/guides">Guides</Link><Link href="/free-dating">Free features</Link><Link href="/safety">Safety</Link></nav></header>
   <main id="guide-content">
    <div className={styles.hero}><p className={styles.kicker}>{eyebrow}</p><h1>{title}</h1>{intro&&<p className={styles.intro}>{intro}</p>}<p className={styles.date}>Freeborn editorial · edited {updated} · Practical guidance, not a guarantee of outcomes.</p></div>
    <div className={styles.layout}><nav className={styles.toc} aria-label="On this guide"><h2>On this guide</h2>{toc.map(s=><a key={s.id} href={'#'+s.id}>{s.title}</a>)}{faqs.length>0&&<a href="#quick-answers">Quick answers</a>}<a href="#keep-reading">Keep reading</a></nav>

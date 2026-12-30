@@ -94,6 +94,9 @@ jobs:
       - name: Vault crypto controls (blocking)
         run: npm run test:vault-crypto
 
+      - name: Support inbound forwarding — signature and duplicate controls (blocking)
+        run: npm run test:support-inbound
+
       - name: Member auth recreated-email regression — local PostgreSQL
         run: npm run test:member-auth
         env:

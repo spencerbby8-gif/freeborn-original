@@ -9,7 +9,7 @@
   --hairline:rgba(244,239,231,.06);
   --ink:#f4efe7;
   --muted:#8f8ca3;
-  --faint:#615e74;
+  --faint:#8f8ca6;
   --gold:#e9c37c;
   --coral:#d0805f;
   --rose:#e0685f;
@@ -921,7 +921,7 @@
 .fb-prototype .member-notification-card button{font-size:11px;padding:11px 15px}
 .fb-prototype .member-notification-card .btn-grad{color:#2a1a10}
 /* Restore the reference's shared tokens; screen-specific card geometry remains. */
-.fb-prototype{--screen:#151724;--card:#1e1f33;--card2:#262743;--line:rgba(244,239,231,.07);--muted:#8f8ca3;--faint:#615e74;--coral:#d0805f;--btngrad:linear-gradient(102deg,#f8e7c6 0%,#f4cf9d 42%,#e9a98b 78%,#df93a0 100%)}
+.fb-prototype{--screen:#151724;--card:#1e1f33;--card2:#262743;--line:rgba(244,239,231,.07);--muted:#8f8ca3;--faint:#8f8ca6;--coral:#d0805f;--btngrad:linear-gradient(102deg,#f8e7c6 0%,#f4cf9d 42%,#e9a98b 78%,#df93a0 100%)}
 .fb-prototype .phone{background:#151724}
 .fb-prototype .screen:not(.reference-chat){background:var(--screen)}
 
