@@ -9,14 +9,20 @@ It lives only in the Vercel Production variable `SUPPORT_FORWARD_TO`.
 | --- | --- |
 | Inbound `support@freeborndating.com` | Resend `email.received` webhook → `/api/email/inbound` → `SUPPORT_FORWARD_TO` |
 | Application mail | DB triggers → `member_email_outbox` → pg_cron `member-email-dispatch` → `/api/internal/email-dispatch` → Resend |
-| Delivery evidence | Resend delivery webhook → `/api/email/webhook` |
+| Delivery evidence | **Not active.** `/api/email/webhook` needs a second Resend webhook; the current plan allows one (used by inbound) |
 | Auth mail | Supabase Auth SMTP (configured in Supabase, independent of the above) |
 
 ## Production variables
 
 `RESEND_API_KEY` (sending-only, restricted to freeborndating.com),
 `FREEBORN_EMAIL_FROM=support@freeborndating.com`, `CRON_SECRET` (equal to Vault
-`email_dispatch_secret`), `RESEND_WEBHOOK_SECRET`, plus the three inbound variables.
+`email_dispatch_secret`), plus the three inbound variables. `RESEND_WEBHOOK_SECRET` is not set
+(see delivery evidence above), so bounces and complaints are not recorded: check them in Resend.
+
+## Resend API keys
+
+`freeborn-app-sending` (application mail), `freeborn-inbound-forwarder` (inbound forwarding),
+`Freeborn` (by last-used timing, Supabase Auth SMTP). Do not revoke these without a replacement.
 
 ## Gmail "Send mail as" (done by the mailbox owner)
 
