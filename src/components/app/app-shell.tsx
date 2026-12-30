@@ -101,6 +101,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         window.setInterval(beat, 4 * 60 * 1000);
 
         try {
+          // Uncached on purpose; the APIs refuse a restricted account anyway.
+          const current = (await supabase.auth.getSession()).data.session?.access_token;
+          if (current) {
+            const check = await fetch("/api/suspension/status", { headers: { Authorization: `Bearer ${current}` }, cache: "no-store" });
+            if (check.ok && (await check.json()).restricted === true) {
+              window.location.replace("/suspended");
+              return;
+            }
+          }
           // This is only a UI optimization, not authorization. Old anonymous
           // timestamps and another member's cached result must not bypass the
           // current member's check. Unavailable storage is a cache miss.
@@ -118,8 +127,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             const verdict = await res.json();
             if (verdict.suspended === true) {
               try { window.sessionStorage.removeItem("fb-security-checked"); } catch { /* best effort */ }
-              await supabase.auth.signOut().catch(() => undefined);
-              window.location.replace("/auth?mode=sign-in&status=suspended");
+              /* Stay signed in: the restricted screen holds the appeal,
+                 support, export and deletion paths. */
+              window.location.replace("/suspended");
             } else if (verdict.suspended === false) {
               try { window.sessionStorage.setItem("fb-security-checked", JSON.stringify({ memberId: user.id, checkedAt: now })); } catch { /* cache is optional */ }
             }

@@ -59,6 +59,9 @@ jobs:
       - name: Migration completeness and immutability (blocking)
         run: npm run check:migrations
 
+      - name: Suspension identity, lifecycle, RLS, storage and Realtime contracts (real PostgreSQL)
+        run: npm run db:local-replay -- --keep && node scripts/db/suspension-contracts.mjs
+
       - name: Dependency advisories — runtime deps (blocking)
         run: npm audit --omit=dev --audit-level=moderate
 

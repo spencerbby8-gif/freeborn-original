@@ -14,7 +14,7 @@ export const GET=featureRoute(async(request:Request)=>{
  const result=await db.execute(sql`select h.author_id as id,h.hidden_at as "hiddenAt",
  case when exists(select 1 from public.matches m where m.status='active' and
  ((m.user_a=h.viewer_id and m.user_b=h.author_id) or (m.user_b=h.viewer_id and m.user_a=h.author_id)))
- and not exists(select 1 from public.blocked_users b where (b.blocker_id=h.viewer_id and b.blocked_id=h.author_id) or (b.blocker_id=h.author_id and b.blocked_id=h.viewer_id))
+ and not exists(select 1 from public.member_exclusions b where (b.blocker_id=h.viewer_id and b.blocked_id=h.author_id) or (b.blocker_id=h.author_id and b.blocked_id=h.viewer_id))
  then coalesce(u.display_name,'Freeborn member') else null end as name
  from public.hidden_story_authors h join public.user_profiles u on u.id=h.author_id
  where h.viewer_id=${me.id}::uuid order by h.hidden_at desc,h.author_id`);

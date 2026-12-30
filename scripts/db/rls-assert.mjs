@@ -154,7 +154,7 @@ export async function runRlsAssertions(client) {
       [g.rt_matches_select, true, "freeborn_runtime can select matches"],
       [g.rt_messages_insert, true, "freeborn_runtime can insert messages"],
       [g.anon_profile_fn, false, "anon cannot execute profile_is_public"],
-      [g.auth_profile_fn, true, "authenticated can execute profile_is_public"],
+      [g.auth_profile_fn, false, "authenticated cannot probe other accounts through profile_is_public"],
     ];
     for (const [value, want, label] of expect) {
       if (value !== want) throw new Error(`grant assertion failed: ${label} (got ${value})`);

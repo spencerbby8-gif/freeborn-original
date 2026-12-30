@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, chatSignals, storyQuotes, matches, messageReactions, messages, userPrivateSettings, userProfiles, userTrustHistory } from "@/db/schema";
+import { memberExclusions, chatSignals, storyQuotes, matches, messageReactions, messages, userPrivateSettings, userProfiles, userTrustHistory } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { scoreScamMessage } from "@/lib/scam-guard";
 import { decideMatchAccess, severedMessage, type MatchLifecycleStatus } from "@/lib/match-lifecycle";
@@ -69,9 +69,9 @@ export async function GET(request: Request) {
   // independently so a direct URL cannot show the blocker an open thread or
   // tell the other participant that sending is permitted. The non-blocker
   // may still read their existing history for reporting, as for blocked rows.
-  const blocks = await tx.select({blockerId:blockedUsers.blockerId}).from(blockedUsers).where(or(
-    and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,otherId)),
-    and(eq(blockedUsers.blockerId,otherId),eq(blockedUsers.blockedId,member.id))
+  const blocks = await tx.select({blockerId:memberExclusions.blockerId}).from(memberExclusions).where(or(
+    and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,otherId)),
+    and(eq(memberExclusions.blockerId,otherId),eq(memberExclusions.blockedId,member.id))
   ));
   if(blocks.some(block=>block.blockerId===member.id))
     return Response.json({error:"This conversation isn't available while you have blocked this member.",ended:true,code:"thread_unavailable"},{status:403});
@@ -283,9 +283,9 @@ export async function POST(request: Request) {
     if(!live || (live.userA!==member.id && live.userB!==member.id))return {error:'Match not found.',status:404} as const;
     const access=decideMatchAccess({status:live.status as MatchLifecycleStatus,isParticipant:true,isActor:live.unmatchedBy===member.id,hasMessages:false,action:'send_message'});
     if(!access.allow)return {error:severedMessage(live.status as MatchLifecycleStatus),status:403} as const;
-    const [blocked]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,otherId)),
-      and(eq(blockedUsers.blockerId,otherId),eq(blockedUsers.blockedId,member.id))
+    const [blocked]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,otherId)),
+      and(eq(memberExclusions.blockerId,otherId),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if(blocked)return {error:"This conversation isn't available.",status:403} as const;
     // Recheck messaging rules inside the same critical section, not just
@@ -419,9 +419,9 @@ export async function DELETE(request: Request) {
     if (!live || (live.userA !== member.id && live.userB !== member.id)) return { missing: true as const };
     const access = decideMatchAccess({status:live.status as MatchLifecycleStatus,isParticipant:true,isActor:live.unmatchedBy===member.id,hasMessages:false,action:'send_message'});
     if (!access.allow) return { denied: true as const };
-    const [blocked] = await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,otherId)),
-      and(eq(blockedUsers.blockerId,otherId),eq(blockedUsers.blockedId,member.id))
+    const [blocked] = await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,otherId)),
+      and(eq(memberExclusions.blockerId,otherId),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if (blocked) return { denied: true as const };
     const removed = await tx.delete(messages).where(eq(messages.matchId,matchId)).returning({id:messages.id});

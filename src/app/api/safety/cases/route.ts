@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
-  const member = await getMember(request, { allowSuspended: true });
+  const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
   const rows = await listLiveCases(member.id);

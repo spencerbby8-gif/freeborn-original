@@ -1,9 +1,10 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { withMemberApiErrors } from "@/lib/member-api-errors";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  blockedUsers,
+  memberExclusions,
   matches,
   messages,
   notificationPreferences,
@@ -45,7 +46,7 @@ async function readNotifications(request: Request) {
     unreadIds?: string[];
   }> = [];
 
-  const blocks=await db.select({blockerId:blockedUsers.blockerId,blockedId:blockedUsers.blockedId}).from(blockedUsers).where(or(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,member.id)));
+  const blocks=await db.select({blockerId:memberExclusions.blockerId,blockedId:memberExclusions.blockedId}).from(memberExclusions).where(or(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,member.id)));
   const blocked=new Set(blocks.map(b=>b.blockerId===member.id?b.blockedId:b.blockerId));
   for (const m of myMatches) {
     const otherId = m.userA === member.id ? m.userB : m.userA;
@@ -227,6 +228,9 @@ async function clearNotifications(request: Request) {
   return Response.json({ ok: true });
 }
 
-export const GET = withMemberApiErrors(readNotifications, "notifications-read");
+const getHandler = withMemberApiErrors(readNotifications, "notifications-read");
 
-export const POST = withMemberApiErrors(clearNotifications, "notifications-clear");
+const postHandler = withMemberApiErrors(clearNotifications, "notifications-clear");
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);

@@ -56,6 +56,11 @@ try {
     if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
   end $$`);
   await client.query(baseline);
+  /* Views are declared .existing() in schema.ts; mirror the one the routes read. */
+  const identity = readFileSync(join(root, "supabase/migrations/20261231000000_suspension_identity_enforcement.sql"), "utf8");
+  const view = identity.match(/create or replace view public\.member_exclusions[\s\S]*?;\n/);
+  if (!view) throw new Error("member_exclusions view definition not found");
+  await client.query(view[0]);
   /* Mirrors the real Supabase catalog: storage.objects carries a metadata jsonb
      whose `size` key is the object's byte length. FB-15's mover commit point
      reads it, so a stub without it would pass locally and differ in Production. */

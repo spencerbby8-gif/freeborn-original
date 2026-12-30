@@ -145,7 +145,9 @@ export async function requestAccountDeletion(accountId: string, email: string): 
     await del(sql`delete from public.reports where subject_id = ${id} or reporter_id = ${id}`);
     await del(sql`delete from public.warnings where email = ${normalizedEmail}`);
     await del(sql`delete from public.appeals where email = ${normalizedEmail}`);
-    await del(sql`delete from public.suspensions where email = ${normalizedEmail}`);
+    // The enforcement audit trail is retained (account id, address, decisions).
+    // Only the network address is erased.
+    await del(sql`update public.suspensions set ip = null, account_deleted_at = coalesce(account_deleted_at, now()) where account_id = ${id}`);
     await del(sql`delete from public.security_events where email = ${normalizedEmail}`);
     await del(sql`delete from public.moderation_actions where subject_id = ${id} or subject_email = ${normalizedEmail}`);
     await del(sql`delete from public.chat_media where sender_id = ${id}`);

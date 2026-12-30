@@ -1,6 +1,7 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, matches, messageRequests, profilePhotos, userProfiles } from "@/db/schema";
+import { memberExclusions, matches, messageRequests, profilePhotos, userProfiles } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { isBlockedPair } from "@/lib/conversation-access";
 import { resolvePhotoUrl } from "@/lib/photo-url";
@@ -49,7 +50,7 @@ async function person(id: string): Promise<RequestPerson> {
  * Blocked pairs are omitted in both directions: a block is a boundary, not a
  * conversation.
  */
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
@@ -97,7 +98,7 @@ export async function GET(request: Request) {
  *   403                        blocked pair, or the recipient's privacy rule
  *   409 { error }              the pair's conversation was severed; permanent
  */
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -117,9 +118,9 @@ export async function POST(request: Request) {
   const outcome=await db.transaction(async tx=>{
     // Order request creation, matching, blocking and acceptance on the pair.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(least(${member.id}::text, ${to}::text) || ':' || greatest(${member.id}::text, ${to}::text), 0))`);
-    const [block]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,to)),
-      and(eq(blockedUsers.blockerId,to),eq(blockedUsers.blockedId,member.id))
+    const [block]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,to)),
+      and(eq(memberExclusions.blockerId,to),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if(block)return {error:'blocked' as const};
     const [other]=await tx.select({id:userProfiles.id,privacy:userProfiles.messagePrivacy,name:userProfiles.displayName}).from(userProfiles).where(eq(userProfiles.id,to)).for('share');
@@ -157,3 +158,6 @@ export async function POST(request: Request) {
   if(outcome.error==='restricted')return Response.json({error:outcome.privacy==='verified'?`${outcome.name} only accepts messages from verified members.`:`${outcome.name} only accepts messages from unvaccinated members.`,restricted:true},{status:403,headers});
   return Response.json(outcome,{status:'created' in outcome?201:200,headers});
 }
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);

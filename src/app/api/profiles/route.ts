@@ -1,7 +1,8 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { withMemberApiErrors } from "@/lib/member-api-errors";
 import { and, eq, getTableColumns, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, dailyLikeUsage, discoveryPreferences, eventInterests, matches, profilePhotos, userPrivateLocations, userPrivateSettings, userProfiles, userSwipes } from "@/db/schema";
+import { memberExclusions, dailyLikeUsage, discoveryPreferences, eventInterests, matches, profilePhotos, userPrivateLocations, userPrivateSettings, userProfiles, userSwipes } from "@/db/schema";
 import { likesQuotaPayload, utcDay } from "@/lib/daily-like-quota";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { suppressedUserIds } from "@/lib/identity-resolve";
@@ -155,9 +156,9 @@ async function readDiscovery(request: Request) {
         viewerProfileCity = viewerRow.city ?? "";
       }
       const blocks = await db
-        .select({ blockerId: blockedUsers.blockerId, blockedId: blockedUsers.blockedId })
-        .from(blockedUsers)
-        .where(or(eq(blockedUsers.blockerId, viewerId), eq(blockedUsers.blockedId, viewerId)));
+        .select({ blockerId: memberExclusions.blockerId, blockedId: memberExclusions.blockedId })
+        .from(memberExclusions)
+        .where(or(eq(memberExclusions.blockerId, viewerId), eq(memberExclusions.blockedId, viewerId)));
       for (const b of blocks) {
         const other = b.blockerId === viewerId ? b.blockedId : b.blockerId;
         blockedIds.add(other);
@@ -296,7 +297,7 @@ async function readDiscovery(request: Request) {
         and ${userProfiles.discoverable} = true
         and ${userProfiles.onboardingStage} = 'ready'
         and ${userProfiles.handle} is distinct from 'preview_visitor'
-        and not ${activeSuspensionSql(userProfiles.email)}
+        and not ${activeSuspensionSql(userProfiles.id)}
         ${suppressed.length ? sql`and ${userProfiles.id} not in (${sql.raw(suppressed.map((u) => `'${u}'`).join(","))})` : sql``}`
     );
 
@@ -803,4 +804,6 @@ async function readDiscovery(request: Request) {
   });
 }
 
-export const GET = withMemberApiErrors(readDiscovery, "discovery-read");
+const getHandler = withMemberApiErrors(readDiscovery, "discovery-read");
+
+export const GET = withSignedPhotos(getHandler);

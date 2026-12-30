@@ -1,6 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, matches, userProfiles, userSwipes } from "@/db/schema";
+import { memberExclusions, matches, userProfiles, userSwipes } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { decideMatchAccess, severedMessage, type MatchLifecycleStatus } from "@/lib/match-lifecycle";
 import { hasMutualLike, isBlockedPair } from "@/lib/conversation-access";
@@ -77,9 +77,9 @@ export async function POST(request: Request) {
   const outcome=await db.transaction(async tx=>{
     // Agree with block/unblock, reciprocal-like and request-accept ordering.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(least(${member.id}::text, ${otherId}::text) || ':' || greatest(${member.id}::text, ${otherId}::text), 0))`);
-    const [blocked]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId,member.id),eq(blockedUsers.blockedId,otherId)),
-      and(eq(blockedUsers.blockerId,otherId),eq(blockedUsers.blockedId,member.id))
+    const [blocked]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId,member.id),eq(memberExclusions.blockedId,otherId)),
+      and(eq(memberExclusions.blockerId,otherId),eq(memberExclusions.blockedId,member.id))
     )).limit(1);
     if(blocked)return {error:'blocked' as const};
     const swipes=await tx.select({liker:userSwipes.likerId,liked:userSwipes.likedId}).from(userSwipes).where(and(

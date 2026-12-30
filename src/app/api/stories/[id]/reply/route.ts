@@ -33,7 +33,7 @@ export const POST=featureRoute(async(request:Request,ctx:{params:Promise<{id:str
  const active=await tx.execute(sql`select m.id from public.matches m join public.user_profiles u on u.id=${row.author_id}::uuid
  join public.user_profiles viewer on viewer.id=${me.id}::uuid
  where m.status='active' and ((m.user_a=${me.id}::uuid and m.user_b=u.id) or (m.user_b=${me.id}::uuid and m.user_a=u.id))
- and not exists(select 1 from public.blocked_users b where (b.blocker_id=m.user_a and b.blocked_id=m.user_b) or (b.blocker_id=m.user_b and b.blocked_id=m.user_a))
+ and not exists(select 1 from public.member_exclusions b where (b.blocker_id=m.user_a and b.blocked_id=m.user_b) or (b.blocker_id=m.user_b and b.blocked_id=m.user_a))
  and (coalesce(u.message_privacy,'everyone')='everyone' or (u.message_privacy='verified' and viewer.is_verified=true) or (u.message_privacy='unvaccinated' and viewer.vaccination_status='unvaccinated')) for update of m for share of u, viewer`);
  const matchId=active.rows[0]?.id;if(!matchId)return {code:403,data:{error:"This conversation cannot receive your reply."}};
  const count=await tx.execute(sql`select count(*)::int as n from public.messages where sender_id=${me.id}::uuid and created_at>now()-interval '1 minute'`);
