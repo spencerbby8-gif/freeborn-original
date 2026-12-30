@@ -26,6 +26,8 @@ const mocks = {
   '@/db': `
     function chain(){const h={from(){return h},where(){return h},orderBy(){return h},limit(){return h},groupBy(){return h},values(){return h},set(){return h},update(){return h},insert(){return h},delete(){return h},onConflictDoUpdate(){return h},onConflictDoNothing(){return h},then(ok,bad){++globalThis.__vault.reads;const v=globalThis.__vault.queue.shift();if(v===undefined)return Promise.reject(new Error('Unexpected DB read (queue empty)'));return Promise.resolve(v).then(ok,bad)}};return h}
     export const db={
+      /* Server-side suspension lookup: the fixture members are not suspended. */
+      execute(){return Promise.resolve({rows:[{suspended:false}]})},
       select(){return chain()},
       insert(){++globalThis.__vault.mutations;return chain()},
       update(){++globalThis.__vault.mutations;return chain()},

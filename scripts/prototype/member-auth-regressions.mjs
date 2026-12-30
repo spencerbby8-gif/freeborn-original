@@ -29,6 +29,7 @@ try{
   const columns=Object.values(getTableColumns(table)).map(c=>`"${c.name}" ${c.getSQLType()}${c.name==='id'?' primary key':c.name==='email'?' unique not null':''}`);
   await client.query(`create temporary table ${name} (${columns.join(',')})`);
  }
+ await client.query('create temporary table suspensions (email text not null, active boolean not null default true)');
  await client.query('insert into accounts (id,email) values ($1,$2)',[old,S.user.email]);
  await client.query('insert into user_profiles (id,email,discoverable) values ($1,$2,true)',[id,S.user.email]);
 
@@ -47,5 +48,11 @@ try{
  await check('Provider outage responses do not masquerade as a lost session',async()=>{S.authResponseError={status:503};try{await assert.rejects(()=>fixed.getMember(new Request('https://local.test')),/temporarily unavailable/);}finally{S.authResponseError=null;}});
  await check('Invalid token responses still resolve as unauthenticated',async()=>{S.authResponseError={status:401};try{assert.equal(await fixed.getMember(new Request('https://local.test')),null);}finally{S.authResponseError=null;}});
  await check('Upstream failure remains an error, not a fabricated signed-out result',async()=>{S.authError=true;await assert.rejects(()=>fixed.getMember(new Request('https://local.test')),/Auth unavailable/);});
+ S.authError=false;S.user={id,email:'recreated@example.test',user_metadata:{}};
+ await client.query('insert into suspensions (email) values ($1)',[S.user.email.toUpperCase()]);
+ await check('An actively suspended member is refused by the server guard',async()=>assert.equal(await fixed.getMember(new Request('https://local.test')),null));
+ await check('Appeal and support routes can opt in for a suspended member',async()=>assert.equal((await fixed.getMember(new Request('https://local.test'),{allowSuspended:true})).id,id));
+ await client.query('update suspensions set active=false');
+ await check('A lifted suspension restores access',async()=>assert.equal((await fixed.getMember(new Request('https://local.test'))).id,id));
  console.log(`PASS ${count} member-auth regression checks (local PostgreSQL + substituted auth adapter only).`);
 }finally{await client.query('rollback').catch(()=>{});await client.end();await unlink(outfile).catch(()=>{});delete globalThis.__memberAuthRegression;}
