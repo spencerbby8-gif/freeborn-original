@@ -1,6 +1,6 @@
 -- One shared pg_cron job replaces the three minute-level jobs.
 -- Workers, secrets and claim/lease functions are unchanged. Idle ticks make no HTTP call.
--- Rollback: docs/operations/rollback/20261231000000_consolidated_scheduler.rollback.sql
+-- Rollback: docs/operations/rollback/20261231000200_consolidated_scheduler.rollback.sql
 begin;
 
 -- FB-14: call the worker only when fb14_claim_cleanup_jobs would have something to do.

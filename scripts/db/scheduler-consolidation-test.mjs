@@ -40,8 +40,8 @@ create function vault.create_secret(s text, n text, d text default '') returns v
 for (const f of ["20261102040100_fb14_cleanup_scheduling", "20261102090100_fb15_retention_scheduling", "20261230000000_email_dispatch_scheduling"])
   await db.query(migration(`supabase/migrations/${f}.sql`));
 check("baseline: three jobs before", (await one("select count(*)::int from cron.job")) === 3);
-await db.query(migration("supabase/migrations/20261231000000_consolidated_scheduler.sql"));
-await db.query(migration("supabase/migrations/20261231000000_consolidated_scheduler.sql"));
+await db.query(migration("supabase/migrations/20261231000200_consolidated_scheduler.sql"));
+await db.query(migration("supabase/migrations/20261231000200_consolidated_scheduler.sql"));
 const jobs = await q("select jobname, schedule, command from cron.job");
 check("exactly one job after apply (applied twice, idempotent)", jobs.length === 1 && jobs[0].jobname === "freeborn-scheduler" && jobs[0].schedule === "* * * * *");
 
@@ -143,7 +143,7 @@ for (const role of ["anon", "authenticated", "service_role"])
   check(`${role} cannot run the tick`, (await one("select has_function_privilege($1,'public.freeborn_scheduler_run()','execute')", [role])) === false);
 
 // ---- rollback
-await db.query(readFileSync("docs/operations/rollback/20261231000000_consolidated_scheduler.rollback.sql", "utf8"));
+await db.query(readFileSync("docs/operations/rollback/20261231000200_consolidated_scheduler.rollback.sql", "utf8"));
 const after = await q("select jobname, command from cron.job order by jobname");
 check("rollback restores the three jobs", after.map((r) => r.jobname).join() === "fb14-storage-cleanup,fb15-selfie-retention,member-email-dispatch");
 check("rollback drops the tick", (await one("select to_regprocedure('public.freeborn_scheduler_run()')")) === null);
