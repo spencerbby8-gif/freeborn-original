@@ -1,0 +1,1158 @@
+{
+  "runId": "myb8be939fdb",
+  "target": "freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app",
+  "projectRef": "tqiyuqbyypidwvaawrgj",
+  "total": 151,
+  "passed": 151,
+  "failed": 0,
+  "results": [
+    {
+      "section": "guards",
+      "name": "anonymous /api/profiles is 401",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "guards",
+      "name": "anonymous /api/likes is 401",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "guards",
+      "name": "anonymous /api/chat/matches is 401",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "guards",
+      "name": "anonymous /api/notifications is 401",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "guards",
+      "name": "anonymous /api/stories is 401",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "onboarding:a",
+      "name": "completion refused while required fields are missing",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Complete these before entering Freeborn: Identity, Public city, Intentions, Values, Bio, Lifestyle & interests, Photos."
+      }
+    },
+    {
+      "section": "onboarding:a",
+      "name": "under-18 birth date rejected",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Freeborn is for members aged 18 and over."
+      }
+    },
+    {
+      "section": "onboarding:a",
+      "name": "step identity saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:a",
+      "name": "step location saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:a",
+      "name": "step relationship_intent saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:a",
+      "name": "step bio saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:a",
+      "name": "step interests saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:a",
+      "name": "step photos saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:a",
+      "name": "draft persisted server-side before completion",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "photos": 1
+      }
+    },
+    {
+      "section": "onboarding:a",
+      "name": "completes with no sensitive consent and no optional sensitive answers",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "onboarding:a",
+      "name": "state reports completed",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "completion refused while required fields are missing",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Complete these before entering Freeborn: Identity, Public city, Intentions, Values, Bio, Lifestyle & interests, Photos."
+      }
+    },
+    {
+      "section": "onboarding:b",
+      "name": "under-18 birth date rejected",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Freeborn is for members aged 18 and over."
+      }
+    },
+    {
+      "section": "onboarding:b",
+      "name": "step identity saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "step location saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "step relationship_intent saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "step bio saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "step interests saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "step photos saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:b",
+      "name": "draft persisted server-side before completion",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "photos": 1
+      }
+    },
+    {
+      "section": "onboarding:b",
+      "name": "completes with no sensitive consent and no optional sensitive answers",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "onboarding:b",
+      "name": "state reports completed",
+      "pass": true
+    },
+    {
+      "section": "location",
+      "name": "out-of-range coordinates rejected",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Valid coordinates are required."
+      }
+    },
+    {
+      "section": "location",
+      "name": "GPS fix accepted, or refused only by the 5-minute cooldown",
+      "pass": true,
+      "detail": {
+        "status": 429,
+        "error": "Location already updated recently. Try again in a few minutes."
+      }
+    },
+    {
+      "section": "location",
+      "name": "member can read own private location row",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 1
+      }
+    },
+    {
+      "section": "discovery",
+      "name": "A sees B",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "count": 2
+      }
+    },
+    {
+      "section": "discovery",
+      "name": "B sees A",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "count": 2
+      }
+    },
+    {
+      "section": "discovery",
+      "name": "neither sees themselves",
+      "pass": true
+    },
+    {
+      "section": "discovery",
+      "name": "card carries no email or raw coordinates",
+      "pass": true,
+      "detail": [
+        "id",
+        "name",
+        "age",
+        "gender",
+        "city",
+        "occupation",
+        "heightCm",
+        "headline",
+        "promptQuestion",
+        "promptAnswer",
+        "traits",
+        "values",
+        "interests",
+        "lifestyle",
+        "relationshipGoals",
+        "photo",
+        "photos",
+        "hasPhoto",
+        "hideDistance",
+        "hideActiveStatus",
+        "inCommon",
+        "verified",
+        "presence",
+        "vaccinationStatus",
+        "distanceKm",
+        "likes",
+        "joinedAt",
+        "isNew",
+        "openToMixers"
+      ]
+    },
+    {
+      "section": "discovery",
+      "name": "fewer than 3 non-negotiables: deck data is still returned",
+      "pass": true,
+      "detail": {
+        "needsOnboardingGate": true
+      }
+    },
+    {
+      "section": "discovery",
+      "name": "age filter excludes out-of-range member",
+      "pass": true
+    },
+    {
+      "section": "discovery",
+      "name": "gender filter excludes non-selected gender",
+      "pass": true
+    },
+    {
+      "section": "discovery",
+      "name": "non-negotiables gate can be skipped",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "discovery",
+      "name": "after skip the gate flag clears and B is still shown",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "count": 2
+      }
+    },
+    {
+      "section": "discovery",
+      "name": "A can open B's profile",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "likes+matching",
+      "name": "cannot open a chat before a mutual like",
+      "pass": true,
+      "detail": {
+        "status": 409,
+        "error": "You can start a conversation after you both like each other."
+      }
+    },
+    {
+      "section": "likes+matching",
+      "name": "a fresh like without a note is refused",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Add a short note to send a like — pick the photo, prompt, or something from their profile that stood out."
+      }
+    },
+    {
+      "section": "likes+matching",
+      "name": "A likes B without creating a match",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "keys": [
+          "ok",
+          "likes",
+          "matched",
+          "matchId",
+          "newlyMatched"
+        ]
+      }
+    },
+    {
+      "section": "likes+matching",
+      "name": "B sees A in likedYou",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "likes+matching",
+      "name": "swiped profile does not recycle into A's deck",
+      "pass": true
+    },
+    {
+      "section": "likes+matching",
+      "name": "B likes back",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "likes+matching",
+      "name": "mutual like produces a match visible to both",
+      "pass": true,
+      "detail": {
+        "matchId": true,
+        "a": 200,
+        "b": 200
+      }
+    },
+    {
+      "section": "chat",
+      "name": "A sends a message",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "chat",
+      "name": "B receives it",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "chat",
+      "name": "We Met is NOT offered on a brand-new match",
+      "pass": true,
+      "detail": {
+        "eligible": false
+      }
+    },
+    {
+      "section": "chat",
+      "name": "B reacts",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "chat",
+      "name": "B replies",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "date-outcome",
+      "name": "no outcome exists before a voluntary report",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "date-outcome",
+      "name": "report on an ineligible new match is refused",
+      "pass": true,
+      "detail": {
+        "status": 409,
+        "error": "We Met opens at least 7 days after matching, once you've both sent a message."
+      }
+    },
+    {
+      "section": "onboarding:c",
+      "name": "completion refused while required fields are missing",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Complete these before entering Freeborn: Identity, Public city, Intentions, Values, Bio, Lifestyle & interests, Photos."
+      }
+    },
+    {
+      "section": "onboarding:c",
+      "name": "under-18 birth date rejected",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Freeborn is for members aged 18 and over."
+      }
+    },
+    {
+      "section": "onboarding:c",
+      "name": "step identity saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:c",
+      "name": "step location saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:c",
+      "name": "step relationship_intent saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:c",
+      "name": "step bio saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:c",
+      "name": "step interests saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:c",
+      "name": "step photos saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:c",
+      "name": "draft persisted server-side before completion",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "photos": 1
+      }
+    },
+    {
+      "section": "onboarding:c",
+      "name": "completes with no sensitive consent and no optional sensitive answers",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "onboarding:c",
+      "name": "state reports completed",
+      "pass": true
+    },
+    {
+      "section": "media",
+      "name": "A uploads a chat image",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "media",
+      "name": "B (participant) can fetch it",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "media",
+      "name": "C (non-participant) cannot fetch it",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "media",
+      "name": "anonymous cannot fetch it",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "media",
+      "name": "unsupported file type rejected",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Unsupported file format (application/octet-stream)."
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "C cannot read A/B thread",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "authorization",
+      "name": "C cannot post into A/B thread",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "authorization",
+      "name": "foreign Origin mutation rejected",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no user_private_locations rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no user_private_settings rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no discovery_preferences rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no match_messages rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no user_matches rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no user_swipes rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no call_sessions rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no vault_entries rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "rows": 0,
+        "code": "42501"
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no user_trust_history rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no blocked_users rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "rows": 0
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no member_email_outbox rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "rows": 0,
+        "code": "42501"
+      }
+    },
+    {
+      "section": "authorization",
+      "name": "RLS: C gets no account_deletion_requests rows via REST",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "rows": 0,
+        "code": "42703"
+      }
+    },
+    {
+      "section": "notifications",
+      "name": "B has a notification linking to the match",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "items": 2
+      }
+    },
+    {
+      "section": "notifications",
+      "name": "C sees nothing about the A/B match",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "stories",
+      "name": "A posts a story",
+      "pass": true,
+      "detail": {
+        "status": 201
+      }
+    },
+    {
+      "section": "stories",
+      "name": "B (matched) sees it listed",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "stories",
+      "name": "B can load the image",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "stories",
+      "name": "anonymous cannot load it",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "stories",
+      "name": "B view recorded",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "stories",
+      "name": "B replies to the story",
+      "pass": true,
+      "detail": {
+        "status": 201
+      }
+    },
+    {
+      "section": "stories",
+      "name": "B cannot delete A's story",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "stories",
+      "name": "unmatched C cannot load the story",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "stories",
+      "name": "A deletes the story",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "stories",
+      "name": "deleted story no longer readable",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "calls",
+      "name": "C cannot start a call on A/B match",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "This call isn't available."
+      }
+    },
+    {
+      "section": "calls",
+      "name": "A starts a call (signalling)",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "calls",
+      "name": "C cannot see the call",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "calls",
+      "name": "caller cannot answer own call",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "section": "calls",
+      "name": "B accepts",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "calls",
+      "name": "participant receives ICE servers",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "servers": 9,
+        "turn": true
+      }
+    },
+    {
+      "section": "calls",
+      "name": "C gets no ICE credentials",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "calls",
+      "name": "A ends the call",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "blocking",
+      "name": "B blocks A",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "blocking",
+      "name": "A can no longer message B",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "You can't message this member."
+      }
+    },
+    {
+      "section": "blocking",
+      "name": "A can no longer call B",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "This call isn't available."
+      }
+    },
+    {
+      "section": "blocking",
+      "name": "A can no longer open B's profile",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "blocking",
+      "name": "B absent from A's deck",
+      "pass": true
+    },
+    {
+      "section": "reporting",
+      "name": "cannot report self",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "You can't report your own profile."
+      }
+    },
+    {
+      "section": "reporting",
+      "name": "A reports C",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "outcome": null,
+        "severity": null
+      }
+    },
+    {
+      "section": "private-vault",
+      "name": "private preferences cannot be saved before explicit consent",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "Consent is required before saving private preferences."
+      }
+    },
+    {
+      "section": "private-vault",
+      "name": "explicit consent recorded",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "private-vault",
+      "name": "encrypted private preference saved",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "private-vault",
+      "name": "it decrypts back to the same value",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "keys": [
+          "vaccination_stance"
+        ]
+      }
+    },
+    {
+      "section": "private-vault",
+      "name": "another member sees none of it",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "private-vault",
+      "name": "removing consented data does not affect discovery eligibility",
+      "pass": true
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "before the security check, B's unrelated viewer can see C",
+      "pass": true
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "security check suspends a datacenter sign-in without disclosing detection detail",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "keys": [
+          "suspended"
+        ]
+      }
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "suspended member is refused by the discovery API",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "profilesReturned": 0
+      }
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "suspended member is removed from other members' decks",
+      "pass": true,
+      "detail": {
+        "stillListed": false
+      }
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "suspended member cannot act through the API",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "suspended member's profile is not readable by others",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "suspended member can still reach appeals",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "datacenter-trust",
+      "name": "suspended member can still reach support",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "section": "onboarding:d",
+      "name": "completion refused while required fields are missing",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Complete these before entering Freeborn: Identity, Public city, Intentions, Values, Bio, Lifestyle & interests, Photos."
+      }
+    },
+    {
+      "section": "onboarding:d",
+      "name": "under-18 birth date rejected",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "Freeborn is for members aged 18 and over."
+      }
+    },
+    {
+      "section": "onboarding:d",
+      "name": "step identity saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:d",
+      "name": "step location saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:d",
+      "name": "step relationship_intent saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:d",
+      "name": "step bio saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:d",
+      "name": "step interests saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:d",
+      "name": "step photos saved",
+      "pass": true
+    },
+    {
+      "section": "onboarding:d",
+      "name": "draft persisted server-side before completion",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "photos": 1
+      }
+    },
+    {
+      "section": "onboarding:d",
+      "name": "completes with no sensitive consent and no optional sensitive answers",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "section": "onboarding:d",
+      "name": "state reports completed",
+      "pass": true
+    },
+    {
+      "section": "account-deletion",
+      "name": "before deletion, an unrelated member's deck lists A",
+      "pass": true
+    },
+    {
+      "section": "account-deletion",
+      "name": "a: deletion accepted",
+      "pass": true,
+      "detail": {
+        "status": 202,
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "a: cannot sign in again",
+      "pass": true,
+      "detail": 400
+    },
+    {
+      "section": "account-deletion",
+      "name": "a: old access token refused",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "account-deletion",
+      "name": "deleted member leaves other decks immediately",
+      "pass": true
+    },
+    {
+      "section": "account-deletion",
+      "name": "a: deletion status",
+      "observation": {
+        "status": "cleanup_pending",
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "b: deletion accepted",
+      "pass": true,
+      "detail": {
+        "status": 202,
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "b: cannot sign in again",
+      "pass": true,
+      "detail": 400
+    },
+    {
+      "section": "account-deletion",
+      "name": "b: old access token refused",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "account-deletion",
+      "name": "b: deletion status",
+      "observation": {
+        "status": "cleanup_pending",
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "c: deletion accepted",
+      "pass": true,
+      "detail": {
+        "status": 202,
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "c: cannot sign in again",
+      "pass": true,
+      "detail": 400
+    },
+    {
+      "section": "account-deletion",
+      "name": "c: old access token refused",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "section": "account-deletion",
+      "name": "c: deletion status",
+      "observation": {
+        "status": "cleanup_pending",
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "d: deletion accepted",
+      "pass": true,
+      "detail": {
+        "status": 202,
+        "completed": false
+      }
+    },
+    {
+      "section": "account-deletion",
+      "name": "d: cannot sign in again",
+      "pass": true,
+      "detail": 400
+    },
+    {
+      "section": "account-deletion",
+      "name": "d: old access token refused",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "section": "account-deletion",
+      "name": "d: deletion status",
+      "observation": {
+        "status": "cleanup_pending",
+        "completed": false
+      }
+    }
+  ]
+}

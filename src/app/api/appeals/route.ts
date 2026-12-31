@@ -23,10 +23,13 @@ export async function GET(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
 
+  // After a re-suspension, a decision on an earlier one must not hide the form.
+  const [current] = await db.select({ id: suspensions.id }).from(suspensions)
+    .where(and(eq(suspensions.accountId, member.id), eq(suspensions.active, true))).limit(1);
   const [latest] = await db
     .select()
     .from(appeals)
-    .where(eq(appeals.email, member.email.toLowerCase()))
+    .where(current ? and(eq(appeals.accountId, member.id), eq(appeals.suspensionId, current.id)) : eq(appeals.accountId, member.id))
     .orderBy(desc(appeals.createdAt))
     .limit(1);
 
@@ -78,17 +81,17 @@ export async function POST(request: Request) {
   let filing;
   try {
     filing = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('appeal:' || ${email}::text, 0))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('suspension:' || ${member.id}::text, 0))`);
       const [suspension] = await tx.select().from(suspensions)
-        .where(eq(suspensions.email, email)).orderBy(desc(suspensions.createdAt)).limit(1);
+        .where(and(eq(suspensions.accountId, member.id), eq(suspensions.active, true))).limit(1);
       if (!suspension?.active) return { response: Response.json({ error: "This account isn't suspended." }, { status: 400 }) };
 
       const [pending] = await tx.select({ id: appeals.id }).from(appeals)
-        .where(and(eq(appeals.email, email), eq(appeals.status, "under_review"))).limit(1);
+        .where(and(eq(appeals.accountId, member.id), eq(appeals.suspensionId, suspension.id), eq(appeals.status, "under_review"))).limit(1);
       if (pending) return { response: Response.json({ error: "An appeal is already under review. Check back for a recorded update." }, { status: 409 }) };
 
       const [prior] = await tx.select({ n: sql<number>`count(*)::int`, last: sql<string>`max(created_at)::text` })
-        .from(appeals).where(eq(appeals.email, email));
+        .from(appeals).where(eq(appeals.accountId, member.id));
       const lastAt = prior?.last ? new Date(prior.last).getTime() : null;
       const required = appealNeedsChallenge({ priorAppeals: Number(prior?.n ?? 0), reopenedWithinDays: lastAt ? (Date.now() - lastAt) / 86_400_000 : null });
       const token = (body as { challengeToken?: unknown } | null)?.challengeToken;
@@ -112,7 +115,7 @@ export async function POST(request: Request) {
       if (required && !solved) {
         await tx.insert(securityEvents).values({ email, kind: "appeal_challenge_not_met", detail: `record-only mode: appeal filed without a solved challenge (prior=${Number(prior?.n ?? 0)})` });
       }
-      const [filed] = await tx.insert(appeals).values({ email, detail: plea }).returning({ id: appeals.id, createdAt: appeals.createdAt });
+      const [filed] = await tx.insert(appeals).values({ email, detail: plea, accountId: member.id, suspensionId: suspension.id }).returning({ id: appeals.id, createdAt: appeals.createdAt });
       return { filed, suspension };
     });
   } catch {

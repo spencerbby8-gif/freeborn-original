@@ -12,6 +12,9 @@
 // Supabase changed default GRANT/REVOKE behaviour on 2026-10-30; these
 // assertions pin the resulting contract so a privileges drift fails loudly.
 
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
 const NOTES = [];
 
 async function expectError(client, sql, codes, label) {
@@ -154,12 +157,55 @@ export async function runRlsAssertions(client) {
       [g.rt_matches_select, true, "freeborn_runtime can select matches"],
       [g.rt_messages_insert, true, "freeborn_runtime can insert messages"],
       [g.anon_profile_fn, false, "anon cannot execute profile_is_public"],
-      [g.auth_profile_fn, true, "authenticated can execute profile_is_public"],
+      [g.auth_profile_fn, false, "authenticated cannot probe other accounts through profile_is_public"],
     ];
     for (const [value, want, label] of expect) {
       if (value !== want) throw new Error(`grant assertion failed: ${label} (got ${value})`);
       pass(label);
     }
+  }
+
+  /* The server connects as freeborn_runtime and no default privilege covers new
+     objects. Derive what the source actually queries so a migration that forgets
+     a grant fails here instead of as a 500 in front of a member. */
+  {
+    const sources = readdirSync("src", { recursive: true })
+      .filter((file) => /\.tsx?$/.test(file))
+      .map((file) => readFileSync(join("src", file), "utf8"))
+      .join("\n");
+    const referenced = new Set();
+    /* A declared table counts only if something outside the schema imports it. */
+    const schema = readFileSync("src/db/schema.ts", "utf8");
+    const consumers = sources.replace(schema, "");
+    for (const m of schema.matchAll(/export const (\w+) = pg(?:Table|View)\(\s*"([a-z_]+)"/g))
+      if (new RegExp(`\\b${m[1]}\\b`).test(consumers)) referenced.add(m[2]);
+    for (const m of sources.matchAll(/(?:from|join|into|update)\s+public\.([a-z_]+)\b(?!\()/gi)) referenced.add(m[1]);
+    const r = await expectOk(
+      client,
+      `select c.relname from pg_class c
+       where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p','v')
+         and c.relname in (${[...referenced].map((name) => `'${name}'`).join(",")})
+         and (not has_table_privilege('freeborn_runtime', c.oid, 'select')
+           or (c.relkind <> 'v' and c.relrowsecurity and not exists (
+             select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+               and p.permissive = 'PERMISSIVE' and ('freeborn_runtime' = any (p.roles) or 'public' = any (p.roles)))))`,
+      "runtime relation grants",
+    );
+    if (r.rows.length) throw new Error(`freeborn_runtime cannot read: ${r.rows.map((row) => row.relname).join(", ")}`);
+    pass(`freeborn_runtime can read all ${referenced.size} relations referenced by src/`);
+
+    const called = [...new Set([...sources.matchAll(/freeborn_private\.([a-z_]+)\(/g)].map((m) => m[1]))];
+    const fns = await expectOk(
+      client,
+      `select p.proname from pg_proc p
+       where p.pronamespace = 'freeborn_private'::regnamespace
+         and p.proname in (${called.map((name) => `'${name}'`).join(",")})
+         and not (has_schema_privilege('freeborn_runtime', p.pronamespace, 'usage')
+           and has_function_privilege('freeborn_runtime', p.oid, 'execute'))`,
+      "runtime function grants",
+    );
+    if (fns.rows.length) throw new Error(`freeborn_runtime cannot execute: ${fns.rows.map((row) => row.proname).join(", ")}`);
+    pass(`freeborn_runtime can execute all ${called.length} freeborn_private functions called by src/`);
   }
 
   // Zero anon table privileges across every public table (live check).

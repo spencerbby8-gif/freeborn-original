@@ -1,3 +1,4 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -259,7 +260,7 @@ async function collectProfilePhotos(memberId: string, origin: string): Promise<s
   return out;
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
   const startedAt = Date.now();
@@ -801,3 +802,5 @@ export async function POST(request: Request) {
      after it had been added to the other branch, which is the case for running both chains. */
   return finish({ status: "review", stage: "inspect", engine, ...reviewExtras });
 }
+
+export const POST = withSignedPhotos(postHandler);

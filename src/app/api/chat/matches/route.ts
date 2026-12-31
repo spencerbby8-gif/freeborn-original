@@ -1,7 +1,8 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { featureRoute } from "@/lib/member-feature-errors";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, conversationPreferences, matches, messages, profilePhotos, userProfiles, userPrivateSettings } from "@/db/schema";
+import { memberExclusions, conversationPreferences, matches, messages, profilePhotos, userProfiles, userPrivateSettings } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { decideMatchAccess, type MatchLifecycleStatus } from "@/lib/match-lifecycle";
@@ -12,9 +13,9 @@ async function readMatches(request: Request) {
 
   // Blocked in either direction → the conversation disappears from the list.
   const blockRows = await db
-    .select({ blockerId: blockedUsers.blockerId, blockedId: blockedUsers.blockedId })
-    .from(blockedUsers)
-    .where(or(eq(blockedUsers.blockerId, member.id), eq(blockedUsers.blockedId, member.id)));
+    .select({ blockerId: memberExclusions.blockerId, blockedId: memberExclusions.blockedId })
+    .from(memberExclusions)
+    .where(or(eq(memberExclusions.blockerId, member.id), eq(memberExclusions.blockedId, member.id)));
   const blockedSet = new Set(
     blockRows.map((b) => (b.blockerId === member.id ? b.blockedId : b.blockerId))
   );
@@ -129,4 +130,6 @@ async function readMatches(request: Request) {
   return Response.json({ matches: out }, {headers:{"Cache-Control":"private, no-store"}});
 }
 
-export const GET=featureRoute(readMatches);
+const getHandler = featureRoute(readMatches);
+
+export const GET = withSignedPhotos(getHandler);

@@ -10,7 +10,7 @@ export const GET=featureRoute(async(request:Request,ctx:{params:Promise<{id:stri
  const result=await db.execute(sql`select q.image_base64 from public.story_quotes q join public.messages msg on msg.id=q.message_id
  join public.matches m on m.id=msg.match_id where q.message_id=${id}::uuid and m.status='active'
  and (m.user_a=${me.id}::uuid or m.user_b=${me.id}::uuid)
- and not exists(select 1 from public.blocked_users b where (b.blocker_id=m.user_a and b.blocked_id=m.user_b) or (b.blocker_id=m.user_b and b.blocked_id=m.user_a))`);
+ and not exists(select 1 from public.member_exclusions b where (b.blocker_id=m.user_a and b.blocked_id=m.user_b) or (b.blocker_id=m.user_b and b.blocked_id=m.user_a))`);
  if(!result.rows.length)return new Response(null,{status:404,headers:{"Cache-Control":"private, no-store"}});
  return new Response(new Uint8Array(Buffer.from(String(result.rows[0].image_base64),'base64')),{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"}});
 });

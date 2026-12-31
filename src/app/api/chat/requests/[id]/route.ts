@@ -1,6 +1,6 @@
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, matches, messageRequests } from "@/db/schema";
+import { memberExclusions, matches, messageRequests } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { isBlockedPair } from "@/lib/conversation-access";
 import { isUuid } from "@/lib/uuid";
@@ -70,9 +70,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // inside the transaction. A concurrent block cannot slip between check
       // and creation of the conversation.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(least(${userA}::text, ${userB}::text) || ':' || greatest(${userA}::text, ${userB}::text), 0))`);
-      const [blocked] = await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-        and(eq(blockedUsers.blockerId,userA),eq(blockedUsers.blockedId,userB)),
-        and(eq(blockedUsers.blockerId,userB),eq(blockedUsers.blockedId,userA))
+      const [blocked] = await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+        and(eq(memberExclusions.blockerId,userA),eq(memberExclusions.blockedId,userB)),
+        and(eq(memberExclusions.blockerId,userB),eq(memberExclusions.blockedId,userA))
       )).limit(1);
       if(blocked)return {error:'blocked' as const};
       // Lock the request itself: simultaneous accept/cancel must not both win.

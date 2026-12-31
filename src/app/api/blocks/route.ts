@@ -1,3 +1,4 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { blockedUsers, callSessions, matches, messageRequests, profilePhotos, userProfiles } from "@/db/schema";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
  * Only the blocked member's public card info is returned — never the
  * blocker's own private data, and blocked members are not notified.
  */
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
  * They vanish from discovery (both directions), and any match/conversation
  * between the two is removed immediately so neither side can reach the other.
  */
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
 /**
  * DELETE /api/blocks — unblock a member.
  */
-export async function DELETE(request: Request) {
+async function deleteHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -156,3 +157,7 @@ export async function DELETE(request: Request) {
 
   return Response.json({ ok: true });
 }
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);
+export const DELETE = withSignedPhotos(deleteHandler);

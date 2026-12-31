@@ -59,6 +59,9 @@ jobs:
       - name: Migration completeness and immutability (blocking)
         run: npm run check:migrations
 
+      - name: Suspension identity, lifecycle, RLS, storage and Realtime contracts (real PostgreSQL)
+        run: npm run db:local-replay -- --keep && node scripts/db/suspension-contracts.mjs
+
       - name: Dependency advisories — runtime deps (blocking)
         run: npm audit --omit=dev --audit-level=moderate
 
@@ -93,6 +96,9 @@ jobs:
 
       - name: Vault crypto controls (blocking)
         run: npm run test:vault-crypto
+
+      - name: Signed photo URL canonicalisation — linear time and JSON safety (blocking)
+        run: npx --no-install esbuild scripts/trust/photo-canonical.test.ts --bundle --platform=node --format=esm --outfile=scripts/trust/.photo-canonical.build.mjs && node --test scripts/trust/.photo-canonical.build.mjs
 
       - name: Support inbound forwarding — signature and duplicate controls (blocking)
         run: npm run test:support-inbound

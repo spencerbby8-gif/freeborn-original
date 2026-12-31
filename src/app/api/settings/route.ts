@@ -1,3 +1,4 @@
+import { refuseSuspended } from "@/lib/access-guard";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 import { dbErrorMessage, normalizeDisplayName } from "@/lib/field-rules";
@@ -9,6 +10,8 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
 
   const [profileRes, prefsRes, notifRes, privRes] = await Promise.all([
     supabase
@@ -92,6 +95,8 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
 
   let body: unknown;
   try {

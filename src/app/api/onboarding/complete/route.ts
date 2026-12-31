@@ -1,3 +1,5 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
+import { refuseSuspended } from "@/lib/access-guard";
 import { rejectCrossOrigin } from "@/lib/request-guard";
 import { eligibilityError } from "@/lib/onboarding-data";
 import {
@@ -7,7 +9,7 @@ import {
 } from "@/lib/onboarding-store";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const blocked=rejectCrossOrigin(request);if(blocked)return blocked;
   const supabase = await createSupabaseClientForApi(request);
   const {
@@ -17,6 +19,8 @@ export async function POST(request: Request) {
   if (!user || !user.email) {
     return Response.json({ error: "Sign in to continue onboarding." }, { status: 401 });
   }
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
 
   await ensureProfileRow(user.id, user.email, supabase);
   const draft = await draftFromDb(user.id, supabase);
@@ -28,3 +32,5 @@ export async function POST(request: Request) {
   await completeOnboarding(user.id, supabase);
   return Response.json({ ok: true });
 }
+
+export const POST = withSignedPhotos(postHandler);

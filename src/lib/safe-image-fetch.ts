@@ -1,3 +1,4 @@
+import { memberRequestAuth } from "@/lib/photo-sign";
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const CHAT_MEDIA_PATH = /^\/api\/chat\/media\/[0-9a-f-]{36}$/i;
 
@@ -35,7 +36,13 @@ export function profilePhotoUrl(ref: ProfilePhotoRef, origin: string): string | 
 /** Stream with a hard byte cap; never buffer an unbounded response first. */
 export async function fetchImageAsDataUrl(url: string, maxBytes: number): Promise<string | null> {
   try {
-    const res = await fetch(url, { redirect: "error" });
+    // Member photos are private: read them with the requesting member's own token.
+    const auth = memberRequestAuth.getStore();
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.SUPABASE_PUBLISHABLE_KEY ?? "";
+    const own = Boolean(auth) && url.includes("/storage/v1/object/public/profile-photos/");
+    const res = own
+      ? await fetch(url.replace("/object/public/", "/object/authenticated/"), { redirect: "error", headers: { authorization: auth as string, apikey: key } })
+      : await fetch(url, { redirect: "error" });
     if (!res.ok || !res.body) return null;
     const reader = res.body.getReader();
     const chunks: Uint8Array[] = [];
