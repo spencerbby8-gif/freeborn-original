@@ -1,0 +1,107 @@
+{
+  "app": "https://freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app",
+  "projectRef": "tqiyuqbyypidwvaawrgj",
+  "passed": 14,
+  "failed": 0,
+  "results": [
+    {
+      "name": "non-negotiables stay skippable (skip is stored)",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "name": "non-negotiables stay skippable (skip is stored)",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "name": "normal member reaches the app",
+      "pass": true,
+      "detail": "https://freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app/app"
+    },
+    {
+      "name": "signed profile photos render in the browser (CSP and private bucket)",
+      "pass": true,
+      "detail": [
+        {
+          "signed": true,
+          "loaded": true
+        },
+        {
+          "signed": true,
+          "loaded": true
+        }
+      ]
+    },
+    {
+      "name": "operator suspends the synthetic subject",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "suspension_id": "1b4bc638-96a2-41f2-b5ec-5e87fbe0eb14",
+          "created": true
+        }
+      }
+    },
+    {
+      "name": "suspended member lands on the restricted screen, still signed in",
+      "pass": true,
+      "detail": "https://freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app/suspended"
+    },
+    {
+      "name": "onboarding also redirects to the restricted screen",
+      "pass": true,
+      "detail": "https://freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app/suspended"
+    },
+    {
+      "name": "data export downloads from the restricted screen",
+      "pass": true,
+      "detail": "freeborn-data-export.json"
+    },
+    {
+      "name": "appeal submitted through the UI",
+      "pass": true
+    },
+    {
+      "name": "operator clears the appeal",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "name": "access is restored in the same browser session",
+      "pass": true,
+      "detail": "https://freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app/app"
+    },
+    {
+      "name": "synthetic account deleted",
+      "pass": true,
+      "detail": 202
+    },
+    {
+      "name": "synthetic account deleted",
+      "pass": true,
+      "detail": 202
+    },
+    {
+      "name": "synthetic account deleted",
+      "pass": true,
+      "detail": 202
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+ok   upload returns a signed URL 200
+ok   saving a signed URL back is accepted 200
+ok   no token or signed form is persisted ["<id>/<id>.jpg"]
+ok   photo still loads after the round trip ""
+ok   malformed escape is not a 500 200
+ok   3 MB repeated-prefix body answers promptly {"status":200,"ms":2764}
+ok   synthetic account deleted 202
+{"passed":7,"failed":0}
