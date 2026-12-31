@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { canonicalPhotoUrls, PUBLIC_PHOTO_PREFIX } from "@/lib/photo-canonical";
 import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
 
 /**
@@ -12,14 +13,9 @@ import { createSupabaseClientForApi } from "@/lib/supabase/api-auth";
  * viewer is suspended or blocked meanwhile.
  */
 export const PHOTO_URL_TTL_SECONDS = 15 * 60;
-const PUBLIC = "/storage/v1/object/public/profile-photos/";
-const SIGNED = /\/storage\/v1\/object\/sign\/profile-photos\/([^"?\\]+)\?token=[^"\\]*/g;
+const PUBLIC = PUBLIC_PHOTO_PREFIX;
 
 export const memberRequestAuth = new AsyncLocalStorage<string>();
-
-export function canonicalPhotoUrls(text: string): string {
-  return text.replace(SIGNED, (_m, path: string) => `${PUBLIC}${decodeURIComponent(path)}`);
-}
 
 export async function signPhotoUrls(request: Request, payload: unknown): Promise<unknown> {
   const paths = new Set<string>();
