@@ -44,23 +44,9 @@ await state("after");
 // Preview cleanup support, only while the branch-scoped variables are present.
 await db.query("drop policy if exists qa_orphan_cleanup_select on storage.objects");
 await db.query("drop policy if exists qa_orphan_cleanup_delete on storage.objects");
-const pw = process.env.QA_CLEANUP_PASSWORD, cleaner = process.env.QA_CLEANER;
 const census = await db.query(`select split_part(email,'@',2) domain, count(*)::int n from auth.users group by 1`);
 console.log(`PREVIEW-DB users-by-domain ${JSON.stringify(census.rows)}`);
-if (pw && cleaner && /^[A-Za-z0-9!_-]+$/.test(pw) && /^qa-cleaner-[a-f0-9]+@example\.com$/.test(cleaner)) {
-  const r = await db.query("update auth.users set encrypted_password = extensions.crypt($1, extensions.gen_salt('bf')) where email like '%@example.com'", [pw]);
-  const emails = await db.query("select email from auth.users where email like '%@example.com'");
-  console.log(`PREVIEW-DB cleanup-enabled ${r.rowCount} ${JSON.stringify(emails.rows.map((x) => x.email))}`);
-  // storage.objects names start "<owner uuid>/". The helper avoids granting auth.users to members.
-  await db.query(`create or replace function freeborn_private.qa_is_orphan(p_name text) returns boolean language sql stable security definer set search_path = pg_catalog, public as $$
-    select not exists (select 1 from auth.users u where u.id::text = split_part(p_name,'/',1)) $$`);
-  await db.query("grant execute on function freeborn_private.qa_is_orphan(text) to authenticated");
-  for (const [name, verb] of [["qa_orphan_cleanup_select", "select"], ["qa_orphan_cleanup_delete", "delete"]]) {
-    await db.query(`create policy ${name} on storage.objects for ${verb} to authenticated using ((auth.jwt()->>'email') = '${cleaner}' and freeborn_private.qa_is_orphan(name))`);
-  }
-} else {
-  await db.query("drop function if exists freeborn_private.qa_is_orphan(text)");
-}
+await db.query("drop function if exists freeborn_private.qa_is_orphan(text)");
 // ---- Read-only inspection. Probes run inside a transaction that is always rolled back. ----
 const q = async (sql, args) => (await db.query(sql, args)).rows;
 const log = (label, value) => console.log(`PREVIEW-DB inspect:${label} ${JSON.stringify(value)}`);
