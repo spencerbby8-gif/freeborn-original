@@ -11,7 +11,7 @@
     "supabase/migrations/20261102040100_fb14_cleanup_scheduling.sql",
     "supabase/migrations/20261102090100_fb15_retention_scheduling.sql",
     "supabase/migrations/20261230000000_email_dispatch_scheduling.sql",
-    "supabase/migrations/20261231000000_consolidated_scheduler.sql"
+    "supabase/migrations/20261231000200_consolidated_scheduler.sql"
   ],
   "expected": {
     "steps": 67,
