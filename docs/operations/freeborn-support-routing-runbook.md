@@ -44,6 +44,12 @@ Disable the webhook in Resend. Mail keeps being received and stored.
   The QA account was then deleted (file cleanup reported pending).
 - "delivered" means the receiving server accepted the message. Inbox placement was not observed.
 
+## Status 2026-12-30
+Item 3 below is superseded: application mail was enabled (PR #140). **Item 2 is still open:** PR #138
+added the branded templates to the repository, but the hosted Auth configuration read on this date does
+not match them (only signup confirmation is Freeborn-branded; recovery and security notices are the
+Supabase defaults). Item 1 (Gmail) was not verified.
+
 ## Open items
 1. Gmail "Send mail as" (above), then reply to a forwarded message and check "Show original".
 2. Apply templates: `SUPABASE_ACCESS_TOKEN=... node scripts/email/apply-auth-config.mjs`, then `--apply`.

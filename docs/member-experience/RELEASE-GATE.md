@@ -2,6 +2,12 @@
 
 **Status: implemented locally; NOT approved for production.**
 
+> **Update 2026-12-30:** the "NOT approved" status below is history. The work merged as PR #97 and
+> the hosted database has its tables, `notification_preferences.dismissed_before` and the `file`
+> media kind. **No acceptance of blockers 1–7 is recorded.** `purge_expired_member_stories()` exists
+> but nothing schedules it (0 stories stored on this date); see
+> `docs/operations/SUPABASE-SCHEDULER-REPORT.md`.
+
 Branch: `feat/member-stories-calls-chat`
 
 Base: `8e7dea489d996e66b54598fd6561efc04f678c7c`

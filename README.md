@@ -62,9 +62,11 @@ from 2026-10-27 and earlier are outside the current tree — see `SECURITY.md`.
 
 The 11 recovered historical migrations are restored byte-for-byte, and all
 current migration inputs are hash-checked. `supabase/clean-start/manifest.json`
-defines a 43-step clean non-production replay with explicit application-derived
-compatibility inputs. It excludes both scheduling migrations; FB-15 stays
-paused.
+defines the clean non-production replay with explicit application-derived
+compatibility inputs. It excludes the scheduling migrations. In Production,
+FB-15 **is** scheduled; see `docs/operations/SUPABASE-SCHEDULER-REPORT.md`.
+
+Current status: `CHECKLIST.md`.
 
 ```bash
 npm run check:migrations

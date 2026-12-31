@@ -1,5 +1,8 @@
 # Freeborn — Next-Phase Batch Roadmap
 
+> **2026-12-30 closeout:** #142, #144 and #145 are open and await one approving review; none is live. SB-02 is
+> no longer present. See `docs/operations/CLOSEOUT-2026-12-30.md`.
+
 **Status: PROPOSED — 2026-12-04. Owner approval required per batch before any build
 starts.** Nothing here is authorised work until its batch is approved.
 
@@ -7,6 +10,16 @@ Sourced from: `CHECKLIST.md`, `docs/product/EXECUTION-PLAN.md`, `OWNER-REQUIREME
 `docs/member-experience/RELEASE-GATE.md`, `docs/growth/BUILD-QUEUE.md`,
 `docs/security/SECURITY-AND-RELIABILITY-BACKLOG.md`, the onboarding blueprint
 (Parts 10/11/13), and `docs/research/` (design-system + mechanism-map passes).
+
+## Reconciliation — 2026-12-30 (verified; dependency order unchanged)
+
+- **Batch 0** is still open: A.6/#112 direction, We-Met acceptance and threshold, test environment, SB-01, SB-02.
+- **Batch 1** not run. **Batch 4** stays blocked behind it.
+- **Batch 2:** the text below says "NOT released". That is stale: merged as PR #97 and its migrations are applied. The gate itself has no recorded acceptance.
+- **Batch 3:** A.7 shipped (PR #118). SB-05 throttle and We-Met funnel events remain.
+- **Batch 7:** pages are live; the measurement baseline is not.
+- **Batch 8:** SB-03 is now 71 ledger entries vs 40 files; password minimum is 12; FB-15 is scheduled.
+- Task-by-task evidence: `CHECKLIST.md`, "VERIFIED STATUS — 2026-12-30".
 
 ## Batch discipline (owner rule, 2026-12-04)
 

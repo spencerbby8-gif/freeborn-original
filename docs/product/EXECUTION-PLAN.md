@@ -30,3 +30,8 @@ Small pilot: optional everyday-values prompts; mutual Common Ground question in 
 
 ## Evaluate
 Two-way conversations, mutually accepted plans, optional feedback about whether plans helped, and safety outcomes. Accepted plans are not proof that dates occurred. No dominance or ranking guarantees.
+
+## Status — 2026-12-30
+The core readiness gate has **not** been run: all six points are NOT TESTED end to end. It needs an
+approved isolated environment and two test accounts. Read-only evidence for parts of points 2, 5 and 6
+is in `CHECKLIST.md`. The Common Ground → Real Plans pilot has not started.
