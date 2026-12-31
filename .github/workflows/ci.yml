@@ -97,6 +97,9 @@ jobs:
       - name: Vault crypto controls (blocking)
         run: npm run test:vault-crypto
 
+      - name: Signed photo URL canonicalisation — linear time and JSON safety (blocking)
+        run: npx --no-install esbuild scripts/trust/photo-canonical.test.ts --bundle --platform=node --format=esm --outfile=scripts/trust/.photo-canonical.build.mjs && node --test scripts/trust/.photo-canonical.build.mjs
+
       - name: Support inbound forwarding — signature and duplicate controls (blocking)
         run: npm run test:support-inbound
 
