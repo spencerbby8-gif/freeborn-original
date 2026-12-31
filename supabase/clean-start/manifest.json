@@ -13,7 +13,7 @@
     "supabase/migrations/20261230000000_email_dispatch_scheduling.sql"
   ],
   "expected": {
-    "steps": 67,
+    "steps": 68,
     "publicTables": 60,
     "publicColumns": 567,
     "publicIndexes": 163,
@@ -421,6 +421,12 @@
       "name": "private_profile_photos",
       "path": "supabase/migrations/20261231000100_private_profile_photos.sql",
       "sha256": "b9c1122a2438b01b79d467cc0bceb242d0d5895a5ccb1790cafd30e9b7fc342e"
+    },
+    {
+      "version": "20261231000300",
+      "name": "runtime_role_grants",
+      "path": "supabase/migrations/20261231000300_runtime_role_grants.sql",
+      "sha256": "f565829cdd03e8d09f3287ca97bc418bc993d4c38ce3637c098963921012ecbb"
     }
   ]
 }

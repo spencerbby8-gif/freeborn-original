@@ -16,10 +16,10 @@ check(manifest.schemaVersion === 1, "unsupported clean-start manifest schema");
 // mutual-filter vault, four-category filter, date-outcome, like-note,
 // daily-like-quota and four-category member-write-grant changes, plus the
 // message_requests grant-contract fix, plus suspension identity enforcement and
-// private profile photos (67).
+// private profile photos, plus the server runtime grants they need (68).
 // Move this pin only together with a manifest step; the pin exists to catch
 // silent drift.
-check(manifest.steps.length === 67, `expected 67 replay steps, found ${manifest.steps.length}`);
+check(manifest.steps.length === 68, `expected 68 replay steps, found ${manifest.steps.length}`);
 check(manifest.expected.steps === manifest.steps.length, "expected replay-step count must match manifest");
 check(new Set(manifest.steps.map((step) => step.version)).size === manifest.steps.length, "duplicate replay versions");
 check(new Set(manifest.steps.map((step) => step.name)).size === manifest.steps.length, "duplicate replay names");
