@@ -1,0 +1,493 @@
+{
+  "app": "https://freeborn-19fr27gea-spencerbby8-5225s-projects.vercel.app",
+  "projectRef": "tqiyuqbyypidwvaawrgj",
+  "passed": 71,
+  "failed": 0,
+  "syntheticAccounts": 5,
+  "results": [
+    {
+      "name": "normal: deck loads and includes eligible members",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "normal: profile photo is served as a signed URL",
+      "pass": true,
+      "detail": "https://tqiyuqbyypidwvaawrgj.supabase.co/storage/v1/object/sign/profile-photos/b5efa343-0f18-4329-9a00-e268f05d7261/bf269fde-6f2e-4f72-b365-1226125e6b22.jpg?token=…"
+    },
+    {
+      "name": "normal: signed URL returns the image",
+      "pass": true
+    },
+    {
+      "name": "storage: the old public object URL no longer serves",
+      "pass": true
+    },
+    {
+      "name": "storage: anonymous cannot read the object",
+      "pass": true
+    },
+    {
+      "name": "RLS: another member's private profile row is not readable",
+      "pass": true
+    },
+    {
+      "name": "normal: a match exists (positive control for later refusals)",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "keys": [
+          "ok",
+          "likes",
+          "matched",
+          "matchId",
+          "newlyMatched"
+        ]
+      }
+    },
+    {
+      "name": "normal: mutual like, match and message work",
+      "pass": true,
+      "detail": {
+        "back": {
+          "status": 200
+        },
+        "sent": {
+          "status": 200
+        }
+      }
+    },
+    {
+      "name": "normal: non-operator cannot reach the operator API",
+      "pass": true
+    },
+    {
+      "name": "realtime: participant can join the private chat topic before suspension",
+      "pass": true,
+      "detail": "SUBSCRIBED"
+    },
+    {
+      "name": "access token lifetime (bounds already-joined sockets)",
+      "observation": {
+        "seconds": 3600
+      }
+    },
+    {
+      "name": "realtime control: a peer broadcast is delivered before suspension",
+      "pass": true,
+      "detail": 1
+    },
+    {
+      "name": "automatic datacenter check from this runner",
+      "observation": [
+        {
+          "status": 200,
+          "suspended": true
+        },
+        {
+          "status": 200,
+          "suspended": true
+        },
+        {
+          "status": 200,
+          "suspended": true
+        },
+        {
+          "status": 200,
+          "suspended": true
+        },
+        {
+          "status": 200,
+          "suspended": true
+        }
+      ]
+    },
+    {
+      "name": "door response carries no reason or detection detail",
+      "pass": true
+    },
+    {
+      "name": "concurrency: exactly one active suspension after 5 parallel checks",
+      "pass": true,
+      "detail": 1
+    },
+    {
+      "name": "suspended: all 38 ordinary endpoints answer 403 account_restricted (same token)",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "suspended: a fresh sign-in succeeds but does not restore access",
+      "pass": true
+    },
+    {
+      "name": "suspended: GET /api/suspension/status stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/appeals stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/support stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/member-notices stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/safety/cases stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/email/preferences stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/account stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "suspended: GET /api/account/export stays available",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "export is the member's own data (no other member's email, no suspension reason)",
+      "pass": true
+    },
+    {
+      "name": "restricted screen is served",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "name": "others: suspended account is gone from discovery, others remain",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "others: direct profile route refuses",
+      "pass": true,
+      "detail": {
+        "status": 404,
+        "error": "Profile not found."
+      }
+    },
+    {
+      "name": "others: likes list omits the suspended account",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "others: matches list omits the suspended account",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "others: notifications list omits the suspended account",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "others: message toward the suspended account refused",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "This conversation isn't available."
+      }
+    },
+    {
+      "name": "others: chat start toward the suspended account refused",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "error": "A valid member is required."
+      }
+    },
+    {
+      "name": "others: call toward the suspended account refused",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "This call isn't available."
+      }
+    },
+    {
+      "name": "others: like toward the suspended account refused",
+      "pass": true,
+      "detail": {
+        "status": 403,
+        "error": "Not available."
+      }
+    },
+    {
+      "name": "REST: suspended target's photo rows are hidden",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "REST: suspended viewer reads no photo rows",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "storage: nobody can newly sign the suspended member's photo",
+      "pass": true,
+      "detail": 400
+    },
+    {
+      "name": "storage: URL issued before suspension",
+      "observation": {
+        "status": 200,
+        "ttlSeconds": 900
+      }
+    },
+    {
+      "name": "storage: suspended member cannot upload",
+      "pass": true
+    },
+    {
+      "name": "REST: /rest/v1/suspensions is closed to members",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "name": "REST: /rest/v1/suspension_events is closed to members",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "name": "REST: /rest/v1/member_exclusions is closed to members",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "name": "REST: suspension predicate is not exposed over RPC",
+      "pass": true
+    },
+    {
+      "name": "realtime: suspended member cannot newly join the chat topic",
+      "pass": true,
+      "detail": "CHANNEL_ERROR"
+    },
+    {
+      "name": "realtime: other participant cannot newly join the chat topic",
+      "pass": true,
+      "detail": "CHANNEL_ERROR"
+    },
+    {
+      "name": "realtime: an unrelated eligible member can still join own ring topic",
+      "pass": true,
+      "detail": "SUBSCRIBED"
+    },
+    {
+      "name": "realtime LIMITATION: sockets joined before suspension",
+      "observation": {
+        "suspendedSocket": "joined",
+        "peerBroadcastsStillDelivered": 1
+      }
+    },
+    {
+      "name": "realtime mitigation: neither side can create new messages",
+      "pass": true
+    },
+    {
+      "name": "appeal: challenge issued and verified with the member token",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "appeal: the solved nonce cannot be replayed",
+      "pass": true
+    },
+    {
+      "name": "appeal: filed",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "appeal: duplicate is refused",
+      "pass": true
+    },
+    {
+      "name": "appeal: status reads under_review, not decided",
+      "pass": true,
+      "detail": {
+        "appeal": {
+          "status": "under_review",
+          "verdict": null,
+          "createdAt": "2026-12-31T07:14:21.414Z",
+          "dueAt": "2027-01-02T07:14:21.414Z",
+          "ready": false
+        }
+      }
+    },
+    {
+      "name": "appeal: another member sees nothing",
+      "pass": true
+    },
+    {
+      "name": "support submission while suspended",
+      "observation": {
+        "status": 201
+      }
+    },
+    {
+      "name": "support: restricted member is not refused by the access gate",
+      "pass": true,
+      "detail": {
+        "status": 201
+      }
+    },
+    {
+      "name": "email change via Auth",
+      "observation": {
+        "status": 400,
+        "message": "Email address \"qa-susp-b-myb884bm5259@example.com\" is invalid",
+        "changed": false
+      }
+    },
+    {
+      "name": "identity: still suspended after the email change attempt",
+      "pass": true
+    },
+    {
+      "name": "operator: appeal cleared",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "restored: discovery works again with the same token",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "restored: member is discoverable/interactable again",
+      "pass": true
+    },
+    {
+      "name": "restored: realtime join works",
+      "pass": true,
+      "detail": "SUBSCRIBED"
+    },
+    {
+      "name": "re-suspension takes effect immediately",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "after re-suspension an old decided appeal does not hide the form",
+      "pass": true
+    },
+    {
+      "name": "audit: both decisions preserved with actor and reason",
+      "pass": true,
+      "detail": 2
+    },
+    {
+      "name": "block: blocked member reads none of the blocker's photo rows",
+      "pass": true
+    },
+    {
+      "name": "own profile: photo rows readable and signable",
+      "pass": true
+    },
+    {
+      "name": "block: blocked member cannot sign the blocker's photo",
+      "pass": true
+    },
+    {
+      "name": "rights: suspended member can delete the account",
+      "pass": true,
+      "detail": {
+        "status": 202
+      }
+    },
+    {
+      "name": "identity: recreated account with the same email does not inherit",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "error": "A distance filter needs your location. Add your city location in onboarding or choose Anywhere."
+      }
+    },
+    {
+      "name": "audit: history survives account deletion",
+      "pass": true,
+      "detail": 2
+    },
+    {
+      "name": "cleanup: operator deleted",
+      "pass": true,
+      "detail": {
+        "status": 202
+      }
+    },
+    {
+      "name": "cleanup: a deleted",
+      "pass": true,
+      "detail": {
+        "status": 202
+      }
+    },
+    {
+      "name": "cleanup: c deleted",
+      "pass": true,
+      "detail": {
+        "status": 202
+      }
+    },
+    {
+      "name": "cleanup: b-recreated deleted",
+      "pass": true,
+      "detail": {
+        "status": 202
+      }
+    }
+  ]
+}

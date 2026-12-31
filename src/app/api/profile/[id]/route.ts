@@ -1,9 +1,11 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { getMember } from "@/lib/app-auth";
+import { isAccountSuspended } from "@/lib/suspension";
 import {
-  blockedUsers,
+  memberExclusions,
   eventInterests,
   matches,
   messages,
@@ -45,7 +47,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
  * Full profile: identity, story, values, photos, verification, vaccination
  * stance, and a real reply rate computed from conversation history.
  */
-export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
+async function getHandler(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   if (!isUuid(id)) return badIdResponse();
 
@@ -100,6 +102,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       row.discoverable === true &&
       row.onboardingStage === "ready";
     if (!isVisible) return notReadable();
+    if (await isAccountSuspended(row.id)) return notReadable();
 
     const [ownerPriv] = await db
       .select({
@@ -142,12 +145,12 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 
     // A block hides both members from each other, in either direction.
     const [block] = await db
-      .select({ id: blockedUsers.id })
-      .from(blockedUsers)
+      .select({ id: memberExclusions.id })
+      .from(memberExclusions)
       .where(
         or(
-          and(eq(blockedUsers.blockerId, viewer.id), eq(blockedUsers.blockedId, id)),
-          and(eq(blockedUsers.blockerId, id), eq(blockedUsers.blockedId, viewer.id))
+          and(eq(memberExclusions.blockerId, viewer.id), eq(memberExclusions.blockedId, id)),
+          and(eq(memberExclusions.blockerId, id), eq(memberExclusions.blockedId, viewer.id))
         )
       )
       .limit(1);
@@ -418,3 +421,5 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     },
   });
 }
+
+export const GET = withSignedPhotos(getHandler);

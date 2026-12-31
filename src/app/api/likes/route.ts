@@ -1,3 +1,5 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
+import { isAccountSuspended } from "@/lib/suspension";
 import { withMemberApiErrors } from "@/lib/member-api-errors";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -5,7 +7,7 @@ import { ageFromBirthDate } from "@/lib/age";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 import { undoMayDeleteMatchRow } from "@/lib/match-lifecycle";
 import {
-  blockedUsers,
+  memberExclusions,
   callSessions,
   chatMedia,
   matches,
@@ -94,7 +96,7 @@ function validateNoteInput(
 
 async function profileCard(id: string) {
   const p = await getLocalProfile(id);
-  if (!p) return null;
+  if (!p || (await isAccountSuspended(p.id))) return null;
   const [photo] = await db
     .select()
     .from(profilePhotos)
@@ -150,9 +152,9 @@ async function readLikes(request: Request) {
 
   // Blocked either way → invisible in both lists.
   const blockRows = await db
-    .select({ blockerId: blockedUsers.blockerId, blockedId: blockedUsers.blockedId })
-    .from(blockedUsers)
-    .where(or(eq(blockedUsers.blockerId, member.id), eq(blockedUsers.blockedId, member.id)));
+    .select({ blockerId: memberExclusions.blockerId, blockedId: memberExclusions.blockedId })
+    .from(memberExclusions)
+    .where(or(eq(memberExclusions.blockerId, member.id), eq(memberExclusions.blockedId, member.id)));
   const blockedSet = new Set(
     blockRows.map((b) => (b.blockerId === member.id ? b.blockedId : b.blockerId))
   );
@@ -383,9 +385,9 @@ async function recordChoice(request: Request) {
   // reciprocal-like race and prevents creating a match over a committed block.
   const result = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(least(${member.id}::text, ${profileId}::text) || ':' || greatest(${member.id}::text, ${profileId}::text), 0))`);
-    const [block] = await tx.select({ id: blockedUsers.id }).from(blockedUsers).where(or(
-      and(eq(blockedUsers.blockerId, member.id), eq(blockedUsers.blockedId, profileId)),
-      and(eq(blockedUsers.blockerId, profileId), eq(blockedUsers.blockedId, member.id))
+    const [block] = await tx.select({ id: memberExclusions.id }).from(memberExclusions).where(or(
+      and(eq(memberExclusions.blockerId, member.id), eq(memberExclusions.blockedId, profileId)),
+      and(eq(memberExclusions.blockerId, profileId), eq(memberExclusions.blockedId, member.id))
     )).limit(1);
     if (block) return { blocked: true as const };
     const [userA, userB] = [member.id, profileId].sort();
@@ -464,6 +466,9 @@ async function recordChoice(request: Request) {
   return Response.json({ok:true,...result});
 }
 
-export const GET = withMemberApiErrors(readLikes, "likes-read");
+const getHandler = withMemberApiErrors(readLikes, "likes-read");
 
-export const POST = withMemberApiErrors(recordChoice, "discovery-choice");
+const postHandler = withMemberApiErrors(recordChoice, "discovery-choice");
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);

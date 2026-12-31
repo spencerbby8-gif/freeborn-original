@@ -1,3 +1,4 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { chatMedia, profilePhotos, reports, userProfiles } from "@/db/schema";
@@ -41,7 +42,7 @@ const MAX_PHOTOS = 6;
  *     Doubt never locks a member out of their profile.
  * Unverified members are unaffected.
  */
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -338,7 +339,7 @@ export async function POST(request: Request) {
  * Removes a member's own photo (local room photos; Supabase-stored originals
  * aren't touched here).
  */
-export async function DELETE(request: Request) {
+async function deleteHandler(request: Request) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -408,3 +409,6 @@ export async function DELETE(request: Request) {
   }
   return Response.json({ ok: true });
 }
+
+export const POST = withSignedPhotos(postHandler);
+export const DELETE = withSignedPhotos(deleteHandler);

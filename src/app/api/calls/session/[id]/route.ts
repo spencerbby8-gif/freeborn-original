@@ -1,7 +1,8 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import { isBlockedPair } from "@/lib/conversation-access";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, callSessions, matches } from "@/db/schema";
+import { memberExclusions, callSessions, matches } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
 import { callSessionView, findParticipantSession, isCallSessionLive } from "@/lib/call-session-server";
 import { rejectCrossOrigin } from "@/lib/request-guard";
@@ -9,7 +10,7 @@ import { badIdResponse, isUuid } from "@/lib/uuid";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+async function getHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const { id } = await context.params;
@@ -22,7 +23,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   return Response.json(await callSessionView(row, member.id), { headers: { "Cache-Control": "private, no-store" } });
 }
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+async function patchHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   const member = await getMember(request);
   if (!member) return Response.json({ error: "Not signed in." }, { status: 401 });
   const crossOrigin = rejectCrossOrigin(request);
@@ -50,9 +51,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const [current]=await tx.select().from(callSessions).where(eq(callSessions.id,id)).for('update');
     if(!current || !isCallSessionLive(current))return {expired:true as const};
     if(action!=="end"){
-      const [block]=await tx.select({id:blockedUsers.id}).from(blockedUsers).where(or(
-        and(eq(blockedUsers.blockerId,row.callerId),eq(blockedUsers.blockedId,row.calleeId)),
-        and(eq(blockedUsers.blockerId,row.calleeId),eq(blockedUsers.blockedId,row.callerId))
+      const [block]=await tx.select({id:memberExclusions.id}).from(memberExclusions).where(or(
+        and(eq(memberExclusions.blockerId,row.callerId),eq(memberExclusions.blockedId,row.calleeId)),
+        and(eq(memberExclusions.blockerId,row.calleeId),eq(memberExclusions.blockedId,row.callerId))
       )).limit(1);
       if(!match || match.status!=="active" || block)return {denied:true as const};
     }
@@ -68,3 +69,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const updated=outcome.updated;
   return Response.json(await callSessionView(updated, member.id), { headers: { "Cache-Control": "private, no-store" } });
 }
+
+export const GET = withSignedPhotos(getHandler);
+export const PATCH = withSignedPhotos(patchHandler);

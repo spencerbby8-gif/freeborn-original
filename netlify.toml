@@ -1,0 +1,6 @@
+# Freeborn is deployed by Vercel only (DEPLOY.md). A leftover Netlify site is
+# still linked to this repository; it is not a required check, and it cannot
+# bundle the Node.js middleware that enforces suspensions. "exit 0" tells Netlify
+# to skip the build. Delete this file once the site is unlinked in Netlify.
+[build]
+  ignore = "exit 0"

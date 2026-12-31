@@ -1,0 +1,39 @@
+# Preview database tqiyuqbyypidwvaawrgj, from the QA build logs.
+# First run: deployment dpl_8FWu4qU76m9GKSKGF3wz1vhFvj1c (e3387ae), before the test run.
+PREVIEW-DB before {"suspensions":18,"active":12,"photos_bucket_public":false,"storage_objects":15,"auth_users":9,"enforcement_installed":true,"restrictive_policies":61}
+PREVIEW-DB applied 20261231000000_suspension_identity_enforcement.sql
+PREVIEW-DB applied 20261231000100_private_profile_photos.sql
+PREVIEW-DB after {"suspensions":18,"active":12,"photos_bucket_public":false,"storage_objects":15,"auth_users":9,"enforcement_installed":true,"restrictive_policies":61}
+PREVIEW-DB users-by-domain [{"domain":"gmail.com","n":2},{"domain":"example.test","n":7}]
+PREVIEW-DB inspect:columns [{"t":"suspension_events","c":"id,suspension_id,account_id,action,actor,note,created_at"},{"t":"suspensions","c":"id,email,ip,reason,active,lifted_at,lifted_by,lift_note,created_at,account_id,source,created_by,identity_basis,account_deleted_at"}]
+PREVIEW-DB inspect:triggers [{"t":"suspension_events","n":"suspension_events_append_only"},{"t":"suspensions","n":"suspension_audit,suspension_fill_identity,suspension_guard"}]
+PREVIEW-DB inspect:identity {"total":18,"unmapped":0,"unmapped_active":0,"duplicate_active":0,"unique_index":true}
+PREVIEW-DB inspect:rls {"rls_tables":60,"rls_tables_missing_restriction":0,"rls_disabled":[]}
+PREVIEW-DB inspect:grants [{"t":"public.suspensions","auth_select":false,"anon_select":false},{"t":"public.appeals","auth_select":false,"anon_select":false},{"t":"public.suspension_events","auth_select":false,"anon_select":false},{"t":"public.member_exclusions","auth_select":false,"anon_select":false}]
+PREVIEW-DB inspect:function-grants [{"f":"can_view_member","auth":true,"anon":false},{"f":"can_view_photo_object","auth":true,"anon":false},{"f":"event_append_only","auth":false,"anon":false},{"f":"impose_suspension","auth":false,"anon":false},{"f":"is_account_suspended","auth":false,"anon":false},{"f":"lift_suspension","auth":false,"anon":false},{"f":"map_legacy_suspension","auth":false,"anon":false},{"f":"qa_is_orphan","auth":true,"anon":false},{"f":"resolve_appeal","auth":false,"anon":false},{"f":"suspension_audit","auth":false,"anon":false},{"f":"suspension_fill_identity","auth":false,"anon":false},{"f":"suspension_guard","auth":false,"anon":false},{"f":"viewer_allowed","auth":true,"anon":false}]
+PREVIEW-DB inspect:storage {"buckets":[{"id":"chat-media","public":false},{"id":"profile-photos","public":false},{"id":"verification-selfies","public":false}],"policies":[{"t":"messages","p":"Freeborn call topics are receive-scoped","cmd":"SELECT","permissive":"PERMISSIVE"},{"t":"messages","p":"Freeborn call topics are send-scoped","cmd":"INSERT","permissive":"PERMISSIVE"},{"t":"messages","p":"Freeborn chat topics are participant-readable","cmd":"SELECT","permissive":"PERMISSIVE"},{"t":"messages","p":"Freeborn chat topics are participant-writable","cmd":"INSERT","permissive":"PERMISSIVE"},{"t":"messages","p":"freeborn_not_suspended","cmd":"ALL","permissive":"RESTRICTIVE"},{"t":"objects","p":"Members read permitted profile photos","cmd":"SELECT","permissive":"PERMISSIVE"},{"t":"objects","p":"Users delete own profile photos","cmd":"DELETE","permissive":"PERMISSIVE"},{"t":"objects","p":"Users delete own verification selfies","cmd":"DELETE","permissive":"PERMISSIVE"},{"t":"objects","p":"Users read own verification selfies","cmd":"SELECT","permissive":"PERMISSIVE"},{"t":"objects","p":"Users update own profile photos","cmd":"UPDATE","permissive":"PERMISSIVE"},{"t":"objects","p":"Users update own verification selfies","cmd":"UPDATE","permissive":"PERMISSIVE"},{"t":"objects","p":"Users upload own profile photos","cmd":"INSERT","permissive":"PERMISSIVE"},{"t":"objects","p":"Users upload own verification selfies","cmd":"INSERT","permissive":"PERMISSIVE"},{"t":"objects","p":"freeborn_no_suspended_update","cmd":"UPDATE","permissive":"RESTRICTIVE"},{"t":"objects","p":"freeborn_no_suspended_upload","cmd":"INSERT","permissive":"RESTRICTIVE"},{"t":"objects","p":"qa_orphan_cleanup_delete","cmd":"DELETE","permissive":"PERMISSIVE"},{"t":"objects","p":"qa_orphan_cleanup_select","cmd":"SELECT","permissive":"PERMISSIVE"}]}
+PREVIEW-DB inspect:probe:before:rls-own-rows {"rowCount":1,"rows":[{"profile":1,"photos":6,"objects":6}]}
+PREVIEW-DB inspect:probe:impose {"rowCount":1,"rows":[{"created":true}]}
+PREVIEW-DB inspect:probe:impose-again {"rowCount":1,"rows":[{"created":false}]}
+PREVIEW-DB inspect:probe:suspended:rls-own-rows {"rowCount":1,"rows":[{"profile":0,"photos":0,"objects":0}]}
+PREVIEW-DB inspect:probe:rebind-identity {"error":"suspension history is immutable; record a new decision instead"}
+PREVIEW-DB inspect:probe:rewrite-reason {"error":"suspension history is immutable; record a new decision instead"}
+PREVIEW-DB inspect:probe:delete-history {"rowCount":0,"rows":[]}
+PREVIEW-DB inspect:probe:edit-event {"error":"suspension_events is append-only"}
+PREVIEW-DB inspect:probe:email-change-keeps-block {"rowCount":1,"rows":[{"suspended":true}]}
+PREVIEW-DB inspect:after-probes {"suspensions":18,"active":12}
+PREVIEW-DB inspect:cleanup-drain {"completed":177,"held":9}
+PREVIEW-DB objects [{"bucket_id":"profile-photos","n":15,"orphaned":9}] cleanup-jobs [{"status":"processing","n":9},{"status":"completed","n":177}]
+
+# After cleanup: deployment dpl_CMYq4RYzoPpYf5rM9HpbaGWmTaYC (4826c4c).
+PREVIEW-DB before {"suspensions":22,"active":14,"photos_bucket_public":false,"storage_objects":6,"auth_users":9,"enforcement_installed":true,"restrictive_policies":61}
+PREVIEW-DB applied 20261231000000_suspension_identity_enforcement.sql
+PREVIEW-DB after {"suspensions":22,"active":14,"photos_bucket_public":false,"storage_objects":6,"auth_users":9,"enforcement_installed":true,"restrictive_policies":61}
+PREVIEW-DB users-by-domain [{"domain":"gmail.com","n":2},{"domain":"example.test","n":7}]
+PREVIEW-DB inspect:columns [{"t":"suspension_events","c":"id,suspension_id,account_id,action,actor,note,created_at"},{"t":"suspensions","c":"id,email,ip,reason,active,lifted_at,lifted_by,lift_note,created_at,account_id,source,created_by,identity_basis,account_deleted_at"}]
+PREVIEW-DB inspect:triggers [{"t":"suspension_events","n":"suspension_events_append_only"},{"t":"suspensions","n":"suspension_audit,suspension_fill_identity,suspension_guard"}]
+PREVIEW-DB inspect:identity {"total":22,"unmapped":0,"unmapped_active":0,"duplicate_active":0,"unique_index":true}
+PREVIEW-DB inspect:function-grants [{"f":"can_view_member","auth":true,"anon":false},{"f":"can_view_photo_object","auth":true,"anon":false},{"f":"event_append_only","auth":false,"anon":false},{"f":"impose_suspension","auth":false,"anon":false},{"f":"is_account_suspended","auth":false,"anon":false},{"f":"lift_suspension","auth":false,"anon":false},{"f":"map_legacy_suspension","auth":false,"anon":false},{"f":"resolve_appeal","auth":false,"anon":false},{"f":"suspension_audit","auth":false,"anon":false},{"f":"suspension_fill_identity","auth":false,"anon":false},{"f":"suspension_guard","auth":false,"anon":false},{"f":"viewer_allowed","auth":true,"anon":false}]
+PREVIEW-DB inspect:probe:rebind-identity {"error":"suspension history is immutable; record a new decision instead"}
+PREVIEW-DB inspect:cleanup-drain {"completed":41,"held":0}
+PREVIEW-DB objects [{"bucket_id":"profile-photos","n":6,"orphaned":0}] cleanup-jobs [{"status":"completed","n":218}]

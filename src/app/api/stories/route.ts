@@ -1,3 +1,4 @@
+import { withSignedPhotos } from "@/lib/photo-sign";
 import sharp from "sharp";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -7,7 +8,7 @@ import { featureRoute } from "@/lib/member-feature-errors";
 import { storyAudienceSql,STORY_INPUT_LIMIT,STORY_OUTPUT_LIMIT } from "@/lib/story-access";
 import { resolvePhotoUrl } from "@/lib/photo-url";
 export const dynamic="force-dynamic";
-export const GET=featureRoute(async(request:Request)=>{
+const getHandler = featureRoute(async(request:Request)=>{
  const me=await getMember(request);if(!me)return Response.json({error:"Not signed in."},{status:401});
  const result=await db.execute(sql`select s.id,s.author_id as "authorId",u.display_name as name,s.caption,s.created_at as "createdAt",s.expires_at as "expiresAt",
  (select ph.storage_path from public.profile_photos ph where ph.user_id=s.author_id order by ph.is_primary desc,ph.position limit 1) as photo,
@@ -20,7 +21,7 @@ export const GET=featureRoute(async(request:Request)=>{
  order by s.created_at asc limit 1000`);
  return Response.json({memberId:me.id,stories:result.rows.map(row=>({...row,name:row.name||"Freeborn member",photo:resolvePhotoUrl(row.photo as string),imageUrl:`/api/stories/${row.id}/image`}))},{headers:{"Cache-Control":"private, no-store"}});
 });
-export const POST=featureRoute(async(request:Request)=>{
+const postHandler = featureRoute(async(request:Request)=>{
  const me=await getMember(request);if(!me)return Response.json({error:"Not signed in."},{status:401});
  const blocked=rejectCrossOrigin(request);if(blocked)return blocked;
  if(Number(request.headers.get("content-length")??0)>STORY_INPUT_LIMIT+65536)return Response.json({error:"Choose a picture smaller than 4 MB."},{status:413});
@@ -40,3 +41,6 @@ export const POST=featureRoute(async(request:Request)=>{
  if(!saved)return Response.json({error:"You can share up to 20 pictures in 24 hours. Try again later."},{status:429});
  return Response.json({ok:true,story:saved},{status:201,headers:{"Cache-Control":"private, no-store"}});
 });
+
+export const GET = withSignedPhotos(getHandler);
+export const POST = withSignedPhotos(postHandler);

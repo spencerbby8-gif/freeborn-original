@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 import { rejectCrossOrigin } from "@/lib/request-guard";
+import { suspensionGate } from "@/lib/access-gate";
 import { buildContentSecurityPolicy, generateNonce, staticSecurityHeaders } from "@/lib/security-headers";
 
 /**
@@ -58,6 +59,10 @@ export async function middleware(request: NextRequest) {
    */
   const blocked = rejectCrossOrigin(request);
   if (blocked) return blocked;
+
+  /* Central suspension boundary (src/lib/access.ts). Runs before any handler. */
+  const restricted = await suspensionGate(request);
+  if (restricted) return restricted;
 
   /* Magic-link rescue: if Supabase's redirect allowlist drops our callback
      path, the member lands somewhere else (often "/") still carrying the
@@ -138,7 +143,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // The suspension gate queries PostgreSQL, which needs the Node.js runtime.
+  runtime: "nodejs",
   matcher: [
+    // Every API path, including ones that look like static files.
+    "/api/:path*",
     /*
      * Match all paths except static assets so the Supabase session is
      * refreshed on every real request.

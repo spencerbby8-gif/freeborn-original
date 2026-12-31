@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { decideMatchAccess, type MatchLifecycleStatus } from "@/lib/match-lifecycle";
 import { chatMedia, matches, profilePhotos, userPrivateSettings, userProfiles, userSwipes } from "@/db/schema";
 import { getMember } from "@/lib/app-auth";
+import { isAccountSuspended } from "@/lib/suspension";
 import { decideMediaAccess, needsPublishedProfilePhotoLookup } from "@/lib/media-access";
 import { badIdResponse, isUuid } from "@/lib/uuid";
 
@@ -190,6 +191,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   }
 
   const facts = {
+    senderSuspended: Boolean(row.senderId && row.senderId !== member.id && (await isAccountSuspended(row.senderId))),
     requesterId: member.id,
     mediaSenderId: row.senderId,
     mediaMatchId: row.matchId,

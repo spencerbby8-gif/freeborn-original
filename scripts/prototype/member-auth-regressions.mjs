@@ -29,6 +29,9 @@ try{
   const columns=Object.values(getTableColumns(table)).map(c=>`"${c.name}" ${c.getSQLType()}${c.name==='id'?' primary key':c.name==='email'?' unique not null':''}`);
   await client.query(`create temporary table ${name} (${columns.join(',')})`);
  }
+ // The guard reads public.suspensions; this stand-in is rolled back with everything else.
+ await client.query('drop table if exists public.suspensions cascade');
+ await client.query('create table public.suspensions (account_id uuid, active boolean not null default true)');
  await client.query('insert into accounts (id,email) values ($1,$2)',[old,S.user.email]);
  await client.query('insert into user_profiles (id,email,discoverable) values ($1,$2,true)',[id,S.user.email]);
 
@@ -47,5 +50,16 @@ try{
  await check('Provider outage responses do not masquerade as a lost session',async()=>{S.authResponseError={status:503};try{await assert.rejects(()=>fixed.getMember(new Request('https://local.test')),/temporarily unavailable/);}finally{S.authResponseError=null;}});
  await check('Invalid token responses still resolve as unauthenticated',async()=>{S.authResponseError={status:401};try{assert.equal(await fixed.getMember(new Request('https://local.test')),null);}finally{S.authResponseError=null;}});
  await check('Upstream failure remains an error, not a fabricated signed-out result',async()=>{S.authError=true;await assert.rejects(()=>fixed.getMember(new Request('https://local.test')),/Auth unavailable/);});
+ S.authError=false;S.user={id,email:'recreated@example.test',user_metadata:{}};
+ await client.query('insert into public.suspensions (account_id) values ($1)',[id]);
+ const at=(path,method='GET')=>new Request('https://local.test'+path,{method});
+ await check('An actively suspended member is refused by the server guard',async()=>assert.equal(await fixed.getMember(at('/api/profiles')),null));
+ await check('Unlisted and future routes are denied by default',async()=>assert.equal(await fixed.getMember(at('/api/anything-new','POST')),null));
+ await check('Appeal and support remain reachable for a suspended member',async()=>{assert.equal((await fixed.getMember(at('/api/appeals','POST'))).id,id);assert.equal((await fixed.getMember(at('/api/support'))).id,id);});
+ await check('Suspension follows the account through an email change',async()=>{const before=S.user.email;S.user={...S.user,email:'changed@example.test'};assert.equal(await fixed.getMember(at('/api/profiles')),null);S.user={...S.user,email:before};});
+ await client.query('update public.suspensions set active=false');
+ await check('A lifted suspension restores access',async()=>assert.equal((await fixed.getMember(at('/api/profiles'))).id,id));
+ await client.query('drop table public.suspensions');
+ await check('A failed suspension lookup throws instead of granting access',async()=>assert.rejects(()=>fixed.getMember(at('/api/profiles'))));
  console.log(`PASS ${count} member-auth regression checks (local PostgreSQL + substituted auth adapter only).`);
 }finally{await client.query('rollback').catch(()=>{});await client.end();await unlink(outfile).catch(()=>{});delete globalThis.__memberAuthRegression;}

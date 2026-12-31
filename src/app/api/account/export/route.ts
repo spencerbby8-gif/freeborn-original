@@ -1,3 +1,4 @@
+import { refuseSuspended } from "@/lib/access-guard";
 import { eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -33,6 +34,8 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return Response.json({ error: "Not signed in." }, { status: 401 });
+  const restricted = await refuseSuspended(request, user.id);
+  if (restricted) return restricted;
   const id = user.id;
 
   const [profile] = await db.select().from(userProfiles).where(eq(userProfiles.id, id)).limit(1);
@@ -170,4 +173,3 @@ export async function GET(request: Request) {
     },
   });
 }
-

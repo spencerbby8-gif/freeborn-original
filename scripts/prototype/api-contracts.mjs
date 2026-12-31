@@ -19,6 +19,7 @@ const virtual = {
   }}`,
   '@/lib/supabase/server':'export async function createSupabaseServerClient(){throw Error("Unexpected hosted client")}',
   '@/lib/app-auth': 'export async function getMember(){return globalThis.__freebornContract.user}',
+  '@/lib/suspension': 'export async function isAccountSuspended(){return false}',
   '@/db': `export const db={
     async execute(){const s=globalThis.__freebornContract;return {rows:s.executeCalls++ % 2 ? [{n:s.notices.filter(n=>!n.read_at).length}] : s.notices}},
     select(){const q={from(){return q},where(){return q},orderBy(){return q},limit(){return q},then(ok,bad){return Promise.resolve(globalThis.__freebornContract.selects.shift()??[]).then(ok,bad)}};return q},
@@ -29,7 +30,7 @@ const bundle = await build({
   stdin: { contents: `export * as settings from './src/app/api/settings/route';export * as notifications from './src/app/api/notifications/route';export * as profileMe from './src/app/api/profile/me/route';export * as onboarding from './src/lib/onboarding-store';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'isolated-contract-adapters', setup(b) {
-    b.onResolve({filter:/^@\/(?:lib\/(?:supabase\/(?:api-auth|server)|app-auth)|db)$/}, args=>({path:args.path,namespace:'contract'}));
+    b.onResolve({filter:/^@\/(?:lib\/(?:supabase\/(?:api-auth|server)|app-auth|suspension)|db)$/}, args=>({path:args.path,namespace:'contract'}));
     b.onLoad({filter:/.*/,namespace:'contract'},args=>({contents:virtual[args.path],loader:'js'}));
   }}],
 });

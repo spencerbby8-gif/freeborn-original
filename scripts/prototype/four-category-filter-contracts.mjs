@@ -12,7 +12,7 @@ globalThis.__fc = S;
 const mocks = {
   '@/lib/app-auth': 'export async function getMember(){ if(globalThis.__fc.memberError) throw Error("DB unavailable"); return globalThis.__fc.user }',
   '@/lib/identity-resolve': 'export async function suppressedUserIds(){ return globalThis.__fc.suppressed ?? [] }',
-  '@/db': `export const db={select(){const q={from(){return q},where(){return q},orderBy(){return q},limit(){return q},groupBy(){return q},then(ok,bad){if(!globalThis.__fc.queue.length)throw Error('Unexpected DB read');return Promise.resolve(globalThis.__fc.queue.shift()).then(ok,bad)}};return q}}`,
+  '@/db': `export const db={/* suspension lookup: fixtures are not suspended */execute(){return Promise.resolve({rows:[{suspended:false}]})},select(){const q={from(){return q},where(){return q},orderBy(){return q},limit(){return q},groupBy(){return q},then(ok,bad){if(!globalThis.__fc.queue.length)throw Error('Unexpected DB read');return Promise.resolve(globalThis.__fc.queue.shift()).then(ok,bad)}};return q}}`,
   '@/lib/request-guard': 'export function rejectCrossOrigin(){ return null }',
   '@/lib/supabase/api-auth': 'export async function createSupabaseClientForApi(){ return globalThis.__fc.supabase }',
 };

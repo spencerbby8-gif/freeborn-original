@@ -1,18 +1,18 @@
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
-import { blockedUsers, userSwipes } from "@/db/schema";
+import { memberExclusions, userSwipes } from "@/db/schema";
 
 const LIKE_ACTIONS = new Set(["like", "superlike"]);
 
 /** True when either member has blocked the other. Blocks are bilateral for access. */
 export async function isBlockedPair(a: string, b: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: blockedUsers.id })
-    .from(blockedUsers)
+    .select({ id: memberExclusions.id })
+    .from(memberExclusions)
     .where(
       or(
-        and(eq(blockedUsers.blockerId, a), eq(blockedUsers.blockedId, b)),
-        and(eq(blockedUsers.blockerId, b), eq(blockedUsers.blockedId, a))
+        and(eq(memberExclusions.blockerId, a), eq(memberExclusions.blockedId, b)),
+        and(eq(memberExclusions.blockerId, b), eq(memberExclusions.blockedId, a))
       )
     )
     .limit(1);

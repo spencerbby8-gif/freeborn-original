@@ -1,6 +1,7 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { securityEvents, suspensions } from "@/db/schema";
+import { securityEvents } from "@/db/schema";
+import { isAccountSuspended } from "@/lib/suspension";
 import { getMember } from "@/lib/app-auth";
 import { checkIpReputation, clientIp } from "@/lib/ip-reputation";
 import { rejectCrossOrigin } from "@/lib/request-guard";
@@ -60,16 +61,8 @@ export async function POST(request: Request) {
     return Response.json({ suspended: false, qaLane: true });
   }
 
-  /* Already suspended? Every retry hears the policy. */
-  const [existing] = await db
-    .select()
-    .from(suspensions)
-    .where(eq(suspensions.email, member.email.toLowerCase()))
-    .orderBy(desc(suspensions.createdAt))
-    .limit(1);
-  if (existing?.active) {
-    return Response.json({ suspended: true, reason: existing.reason });
-  }
+  /* Already suspended? Answer generically: no reason or detection detail. */
+  if (await isAccountSuspended(member.id)) return Response.json({ suspended: true });
 
   const verdict = await checkIpReputation(ip);
 
@@ -85,27 +78,18 @@ export async function POST(request: Request) {
   if (verdict.datacenter) {
     const email = member.email.toLowerCase();
     try {
-      const reason = await db.transaction(async (tx) => {
-        // Serialize cooperating security checks; other suspension writers must
-        // explicitly share this lock before this can be a global guarantee.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('security-check:' || ${email}::text, 0))`);
-        const [current] = await tx.select().from(suspensions)
-          .where(eq(suspensions.email, email))
-          .orderBy(desc(suspensions.createdAt)).limit(1);
-        if (current?.active) return current.reason;
-        await tx.insert(securityEvents).values({
-          email, ip, kind: "datacenter-blocked", detail: verdict.isp ?? null,
-        });
-        /* Reason mapping (audit A10/D1): this is a machine datacenter-IP
-           block, not a privacy adjudication — label it for the appeals queue.
-           The security decision itself (trigger, ASN list, fail-open, session
-           clearing, re-suspension) is unchanged; legacy rows that already
-           store "privacy_policy" keep their value and still suspend via the
-           active-row branch above. */
-        await tx.insert(suspensions).values({ email, ip, reason: "datacenter_ip" });
-        return "datacenter_ip";
+      /* One transaction: the database function takes the per-account lock that
+         every suspension writer shares, and writes its own audit event. The
+         security event is recorded only when a new suspension was created. */
+      await db.transaction(async (tx) => {
+        const result = await tx.execute<{ created: boolean }>(sql`select created from freeborn_private.impose_suspension(
+          ${member.id}::uuid, ${email}, ${ip}, 'datacenter_ip', 'automatic_datacenter', 'system:datacenter-check')`);
+        const rows = (result as unknown as { rows?: { created: boolean }[] }).rows ?? (result as unknown as { created: boolean }[]);
+        if (rows[0]?.created) {
+          await tx.insert(securityEvents).values({ email, ip, kind: "datacenter-blocked", detail: verdict.isp ?? null });
+        }
       });
-      return Response.json({ suspended: true, reason });
+      return Response.json({ suspended: true });
     } catch {
       // A lost connection can make the transaction outcome uncertain.
       return Response.json({ error: "Security check temporarily unavailable." }, { status: 503 });

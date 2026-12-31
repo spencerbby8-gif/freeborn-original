@@ -104,7 +104,7 @@ export async function findDuplicatePhotos(
              pp.phash_a::text as phash_a,
              pp.phash_bytes::text as phash_bytes,
              exists (
-               select 1 from public.suspensions s where s.email = up.email and s.active
+               select 1 from public.suspensions s where s.account_id = up.id and s.active
              ) as suspended
         from public.profile_photos pp
         join public.user_profiles up on up.id = pp.user_id
@@ -216,7 +216,7 @@ export async function observeDevice(
       .where(
         and(
           inArray(accounts.email, otherEmails),
-          sql`exists (select 1 from public.suspensions s where s.email = ${accounts.email} and s.active)`
+          sql`exists (select 1 from public.suspensions s where s.account_id = ${accounts.id} and s.active)`
         )
       );
     suspendedCoTenants = Number(c?.c ?? 0);
@@ -301,7 +301,7 @@ export async function findSharedAnchor(
         .where(
           and(
             inArray(accounts.email, emails),
-            sql`exists (select 1 from public.suspensions s where s.email = ${accounts.email} and s.active)`
+            sql`exists (select 1 from public.suspensions s where s.account_id = ${accounts.id} and s.active)`
           )
         )
     : [{ c: 0 }];

@@ -57,6 +57,9 @@ export type MediaAccessFacts = {
   /** The requester is a member the incognito owner liked, or has an active match with — the
    *  exact audience the deck keeps an incognito member visible to. */
   requesterIsOwnerAdmirerOrMatch: boolean;
+  /** The sender is an actively suspended account other than the requester. The one fact
+   *  that overrides every grant: a suspended member's media is served to nobody else. */
+  senderSuspended?: boolean;
 };
 
 export type MediaAccessReason =
@@ -67,6 +70,7 @@ export type MediaAccessReason =
   | "deny:not-participant"
   | "deny:no-relationship"
   | "deny:incognito"
+  | "deny:sender-suspended"
   | "deny:missing-row";
 
 export type MediaAccessDecision = { allow: boolean; reason: MediaAccessReason };
@@ -80,6 +84,7 @@ export function decideMediaAccess(facts: MediaAccessFacts): MediaAccessDecision 
     return { allow: false, reason: "deny:missing-row" };
   }
   if (!facts.requesterId) return { allow: false, reason: "deny:anonymous" };
+  if (facts.senderSuspended) return { allow: false, reason: "deny:sender-suspended" };
 
   if (facts.mediaMatchId && facts.requesterIsParticipant) {
     return { allow: true, reason: "grant:participant" };
