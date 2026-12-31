@@ -12,3 +12,9 @@ Branch: `fix/core-journeys-task1` (contains PR #145 work plus later fixes). Do n
 - [x] `cb2e2ae` runtime-role grants (earlier session; present on Preview)
 - [ ] CI on this branch (never run before the draft PR was opened)
 - [ ] Six-journey hosted browser walkthrough
+
+## Preview wiring (done)
+- Branch-scoped Preview variables for `fix/core-journeys-task1` now point at `tqiyuqbyypidwvaawrgj` (runtime login role `freeborn_qa_t1`), with the three QA emails in `QA_SECURITY_BYPASS_EMAILS`.
+- QA passwords for those three accounts were reset through the Preview admin API. They are not stored in git; reset again to resume.
+- An API "redeploy" kept the old public variables. Push a commit and confirm requests go to `tqiyuqbyypidwvaawrgj.supabase.co`.
+- Browser entry point is `/auth`.
