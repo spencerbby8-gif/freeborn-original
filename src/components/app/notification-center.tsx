@@ -42,6 +42,13 @@ type Alert = {
 
 type Banner = Alert & { key: number };
 
+function subscribeModalOpen(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal"] });
+  return () => observer.disconnect();
+}
+const isModalOpen = () => document.querySelector('[aria-modal="true"]') !== null;
+
 export function NotificationCenter({ pathname, suppressPrompts=false }: { pathname?: string; suppressPrompts?:boolean }) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [alertPortal, setAlertPortal] = useState<HTMLElement | null>(null);
@@ -51,6 +58,9 @@ export function NotificationCenter({ pathname, suppressPrompts=false }: { pathna
      the call overlay's z-[200], i.e. straight on top of Answer/Decline on an
      incoming ring and speaker/mute/end on a live call. */
   const callUiUp = useSyncExternalStore(subscribeCallUiActive, isCallUiActive, () => false);
+  /* Same rule for any modal sheet: the card covered the like-note field and its
+     send button. */
+  const modalUp = useSyncExternalStore(subscribeModalOpen, isModalOpen, () => false);
   const [verificationUp,setVerificationUp]=useState(false);
   const [threadUp,setThreadUp]=useState(false);
   useEffect(()=>{const verification=(e:Event)=>setVerificationUp(Boolean((e as CustomEvent<{open:boolean}>).detail?.open));const thread=(e:Event)=>setThreadUp(Boolean((e as CustomEvent<{open:boolean}>).detail?.open));window.addEventListener('freeborn:verification',verification);window.addEventListener('freeborn:chat-thread',thread);return()=>{window.removeEventListener('freeborn:verification',verification);window.removeEventListener('freeborn:chat-thread',thread);};},[]);
@@ -209,7 +219,7 @@ export function NotificationCenter({ pathname, suppressPrompts=false }: { pathna
   return (
     <>
       {/* Permission ask — once, polite, dismissible */}
-      {askOpen && !suppressPrompts && !callUiUp && !verificationUp && !threadUp ? (
+      {askOpen && !suppressPrompts && !callUiUp && !verificationUp && !threadUp && !modalUp ? (
         <div className="member-notification-ask" role="region" aria-label="Optional notifications">
           <div className="member-notification-card">
             <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-gold-500)]/15 text-[var(--color-gold-300)]">
